@@ -177,6 +177,9 @@ const CLIENT = ["geinteresseerd","gesprek","offerte","lopend","afgerond"];
 const NEXT = {geinteresseerd:["Gesprek inplannen",2], gesprek:["Gesprek voeren en offerte maken",7], offerte:["Offerte opvolgen",5], lopend:["Website opleveren",21], afgerond:[null], niet_geinteresseerd:[null]};
 const TYPES = {slecht:"Slechte website",geen:"Geen website"};
 const FOLLOW_DAYS = 7;
+/* Checklist na oplevering: hier items toevoegen of aanpassen */
+const CHECKS = {teksten:"Teksten en foto's ontvangen", domein:"Domeinnaam geregeld", hosting:"Hosting actief", live:"Website live", factuur:"Factuur verstuurd", onderhoud:"Onderhoudscontract voorgesteld"};
+const eur = n => Number(n || 0).toLocaleString("nl-BE", {style:"currency", currency:"EUR"});
 const TEAM = ["Stef","Luca","Robin"];
 /* Alleen invullen als de naam niet in het e-mailadres staat, bv. "info@rolust.be":"Stef" */
 const EMAILS = {"gallerstef@gmail.com":"Stef", "lucamartens06@gmail.com":"Luca", "robin.baeyens27@gmail.com":"Robin"};
@@ -184,6 +187,7 @@ const nameFor = email => EMAILS[email.toLowerCase()] || TEAM.find(n => email.spl
 const av = n => `<span class="av" title="${esc(n || "Niemand")}">${esc(n ? n[0] : "?")}</span>`;
 
 const $ = id => document.getElementById(id);
+let checks = [];
 let rows = [], user = null, tab = "", channel = null, notes = [], acts = [], who_ = "", view = "dash", openId = null;
 const today = () => new Date().toLocaleDateString("sv-SE");
 const nice = d => new Date(d).toLocaleDateString("nl-BE", {day:"numeric", month:"short"});
@@ -199,6 +203,15 @@ const late = r => r.status === "gemaild" && r.emailed_at && days(r.emailed_at) >
 const opts = (list, cur, first) => (first !== undefined ? `<option value="">${first}</option>` : "") +
   list.map(([k, v]) => `<option value="${esc(k)}" ${k === cur ? "selected" : ""}>${esc(v)}</option>`).join("");
 const same = a => a.map(x => [x, x]);
+const numOrNull = id => { const n = parseFloat(String($(id).value).replace(",", ".")); return isNaN(n) ? null : n; };
+const hasCheck = (r, k) => checks.some(c => String(c.prospect_id) === String(r.id) && c.item === k);
+const prog = r => [Object.keys(CHECKS).filter(k => hasCheck(r, k)).length, Object.keys(CHECKS).length];
+const pipeValue = () => {
+  const line = k => { const l = rows.filter(r => r.status === k), none = l.filter(r => !r.offer_amount).length;
+    return `<div class="item"><b>${STATUS[k]}</b> <span class="sub">${l.length} bedrijven${none ? `, ${none} zonder bedrag` : ""}</span><br>${eur(l.reduce((n, r) => n + Number(r.offer_amount || 0), 0))}</div>`; };
+  const open = rows.filter(r => ["gesprek","offerte"].includes(r.status)).reduce((n, r) => n + Number(r.offer_amount || 0), 0);
+  return panel("Pijplijnwaarde", `<div class="item"><b>Nog te winnen</b> <span class="sub">gesprek en offerte</span><br>${eur(open)}</div>` + ["gesprek","offerte","lopend","afgerond"].map(line).join(""));
+};
 function toast(m) { $("toast").textContent = m; $("toast").classList.remove("hide"); clearTimeout(toast.t); toast.t = setTimeout(() => $("toast").classList.add("hide"), 3000); }
 
 function setUser(u) {
@@ -329,12 +342,14 @@ function renderViews() {
   $("v-dash").innerHTML = `<div class="tabs">${[["Prospecten",rows.length],["Gecontacteerd",contacted,"gemaild"],["Geïnteresseerd",CLIENT.reduce((n,k) => n + count(k), 0),"geinteresseerd"],["Lopende projecten",count("lopend"),"lopend"],["Afgerond",count("afgerond"),"afgerond"],["Niet geïnteresseerd",count("niet_geinteresseerd"),"niet_geinteresseerd"],["Interesse na contact",(contacted ? Math.round(CLIENT.reduce((n,k) => n + count(k), 0) / contacted * 100) : 0) + "%"],["Nu op te volgen",due.length,"late"]].map(([t,n,k]) => `<div class="tab" data-t="${k || ""}"><b>${n}</b>${t}</div>`).join("")}</div>
     <div class="grid">${panel(me ? "Mijn taken" : "Alle taken", open_.filter(r => (r.next_action || r.due) && (!me || r.assignee === me)).sort((a,b) => (a.due || "9").localeCompare(b.due || "9")).map(card).join(""))}
     ${panel("Vandaag of te laat", due.map(card).join(""))}
-    ${panel("Nog niet toegewezen", open_.filter(r => !r.assignee).slice(0,8).map(card).join(""))}</div>
+    ${panel("Nog niet toegewezen", open_.filter(r => !r.assignee).slice(0,8).map(card).join(""))}
+    ${panel("Opleveringen", rows.filter(r => r.status === "lopend").map(r => { const [d, t] = prog(r), next = Object.keys(CHECKS).find(k => !hasCheck(r, k)); return `<button class="item" data-e="${esc(r.id)}"><b>${esc(r.name)}</b><br><span class="sub">${d}/${t} klaar${next ? ", volgende: " + esc(CHECKS[next]) : ""}</span></button>`; }).join(""))}</div>
     <div class="grid">${TEAM.map(p => { const mine = open_.filter(r => r.assignee === p); return panel(`${p}: ${mine.length} prospecten`, mine.filter(r => r.next_action).slice(0,5).map(card).join("")); }).join("")}</div>
     <div class="grid">${panel("Wie deed wat", TEAM.map(p => `<div class="item">${av(p)} <b>${p}</b><br><span class="sub">${rows.filter(r => r.created_by === p).length} websites toegevoegd, ${rows.filter(r => r.emailed_by === p).length} mails gestuurd</span></div>`).join(""))}
-    ${panel("Verstuurde mails", rows.filter(r => r.emailed_at).sort((a,b) => b.emailed_at.localeCompare(a.emailed_at)).slice(0,10).map(r => `<button class="item" data-e="${esc(r.id)}"><b>${esc(r.name)}</b><br><span class="sub">${esc(r.emailed_by || "Onbekend")}, ${nice(r.emailed_at)}</span></button>`).join(""))}</div>
+    ${panel("Verstuurde mails", rows.filter(r => r.emailed_at).sort((a,b) => b.emailed_at.localeCompare(a.emailed_at)).slice(0,10).map(r => `<button class="item" data-e="${esc(r.id)}"><b>${esc(r.name)}</b><br><span class="sub">${esc(r.emailed_by || "Onbekend")}, ${nice(r.emailed_at)}</span></button>`).join(""))}
+    ${pipeValue()}</div>
     ${panel("Alle activiteit", `<select id="fact" aria-label="Activiteit van">${opts(same(TEAM), who_, "Iedereen")}</select><div style="max-height:420px;overflow:auto">${acts.filter(a => !who_ || a.actor === who_).map(a => `<button class="item" data-e="${esc(a.prospect_id)}"><b>${esc(a.actor)}</b> ${a.action === "plaatste een notitie bij" ? "plaatste een notitie bij " + esc(a.prospect_name) : esc(a.prospect_name) + ": " + esc(a.action)}<br><span class="sub">${new Date(a.created_at).toLocaleString("nl-BE", {day:"numeric", month:"short", hour:"2-digit", minute:"2-digit"})}</span></button>`).join("")}</div>`)}`;
-  for (const [el, keys] of [["v-board",SALES],["v-klanten",CLIENT]]) $(el).innerHTML = keys.map(k => [k, STATUS[k]]).map(([k,v]) => `<div class="col s-${k}" data-col="${k}"><h3>${v}<span>${count(k)}</span></h3><div class="drop">${rows.filter(r => r.status === k).map(r => `<button class="deal" draggable="true" data-e="${esc(r.id)}"><b>${esc(r.name)}</b><span class="sub">${esc([r.category, r.city].filter(Boolean).join(", "))}</span><span class="foot"><span class="sub ${r.due && r.due <= today() ? "late" : ""}">${esc([r.next_action, r.due && nice(r.due)].filter(Boolean).join(", "))}</span>${av(r.assignee)}</span></button>`).join("")}</div></div>`).join("");
+  for (const [el, keys] of [["v-board",SALES],["v-klanten",CLIENT]]) $(el).innerHTML = keys.map(k => [k, STATUS[k]]).map(([k,v]) => `<div class="col s-${k}" data-col="${k}"><h3>${v}<span>${count(k)}</span></h3><div class="drop">${rows.filter(r => r.status === k).map(r => `<button class="deal" draggable="true" data-e="${esc(r.id)}"><b>${esc(r.name)}</b><span class="sub">${esc([r.category, r.city, r.offer_amount ? eur(r.offer_amount) : "", r.status === "lopend" ? prog(r).join("/") + " klaar" : ""].filter(Boolean).join(", "))}</span><span class="foot"><span class="sub ${r.due && r.due <= today() ? "late" : ""}">${esc([r.next_action, r.due && nice(r.due)].filter(Boolean).join(", "))}</span>${av(r.assignee)}</span></button>`).join("")}</div></div>`).join("");
 }
 function render() {
   renderViews();
@@ -362,7 +377,7 @@ function render() {
     <div><div>${esc(r.category || "Geen categorie")}</div><div class="sub">${esc([r.city, TYPES[r.website_type], r.assignee || "Niet toegewezen"].filter(Boolean).join(", "))}</div></div>
     <div><select data-s="${esc(r.id)}" aria-label="Status">${opts(Object.entries(STATUS), r.status)}</select>
       ${r.emailed_at ? `<div class="sub ${late(r) ? "late" : ""}">Gemaild ${days(r.emailed_at) < 1 ? "vandaag" : days(r.emailed_at) + " d. geleden"}${r.emailed_by ? " door " + esc(r.emailed_by) : ""}${late(r) ? ", opvolgen" : ""}</div>` : ""}</div>
-    <div class="acts"><button class="btn" data-e="${esc(r.id)}">Bewerk</button></div>
+    <div class="acts">${r.status === "nieuw" ? `<button class="btn p" data-mail="first" data-mid="${esc(r.id)}">Eerste mail</button>` : r.status === "gemaild" ? `<button class="btn ${late(r) ? "p" : ""}" data-mail="follow" data-mid="${esc(r.id)}">Opvolgmail</button>` : ""}<button class="btn" data-e="${esc(r.id)}">Bewerk</button></div>
     ${r.next_action ? `<div class="note">Volgende stap: ${esc(r.next_action)}${r.due ? ", " + nice(r.due) : ""}</div>` : ""}</article>`).join("") ||
     `<div class="empty">Geen prospecten gevonden. Wis de filters of voeg er een toe.</div>`;
 }
@@ -415,8 +430,11 @@ function form(item) {
     <label>Wie volgt op?<select id="f_who">${opts(same(TEAM), r.assignee, "Niemand")}</select></label>
     <label>Tegen wanneer<input id="f_due" type="date" value="${esc(r.due)}"></label>
     <label class="w">Volgende stap<input id="f_next" value="${esc(r.next_action)}" placeholder="bv. Bellen over offerte"></label>
+    <label>Offertebedrag in euro<input id="f_offer" inputmode="decimal" value="${esc(r.offer_amount)}" placeholder="bv. 1200"></label>
+    <label>Levertijd in weken<input id="f_weeks" inputmode="numeric" value="${esc(r.offer_weeks)}"></label>
     <label class="w">Contact e-mail<input id="f_mail" type="email" value="${esc(r.contact_email)}"></label>
     <label class="w">Algemene info<textarea id="f_notes" rows="3">${esc(r.notes)}</textarea></label>
+    ${item && ["lopend","afgerond"].includes(r.status) ? `<div class="w"><b>Oplevering</b><div id="chk"></div></div>` : ""}
     ${item ? `<div class="w"><label>Nieuwe teamnotitie<textarea id="f_note" rows="2"></textarea></label><button class="btn" id="n">Notitie plaatsen</button><div id="notes"></div></div>` : ""}`,
     "Opslaan", item ? `<button class="btn d" id="x">Verwijderen</button>` : "");
   openId = item ? String(item.id) : null; showNotes();
@@ -438,7 +456,7 @@ function form(item) {
     const dup = rows.find(x => x.id !== item?.id && (key(x.name) === key(name) || (url && x.url && host(x.url) === host(url))));
     if (dup && !confirm(`Dit lijkt al te bestaan als "${dup.name}". Toch opslaan?`)) return;
     const patch = {name, url, status, category:v("f_cat"), city:city($("f_city").value), website_type:$("f_type").value,
-      contact_email:v("f_mail"), assignee:v("f_who"), due:v("f_due"), next_action:v("f_next"), notes:v("f_notes"), emailed_at: status === "nieuw" ? null : item?.emailed_at || new Date().toISOString()};
+      contact_email:v("f_mail"), assignee:v("f_who"), due:v("f_due"), next_action:v("f_next"), notes:v("f_notes"), offer_amount:numOrNull("f_offer"), offer_weeks:(n => n === null ? null : Math.round(n))(numOrNull("f_weeks")), emailed_at: status === "nieuw" ? null : item?.emailed_at || new Date().toISOString()};
     if (await save(patch, item?.id)) { close(); toast("Opgeslagen"); }
   };
 }
@@ -523,9 +541,9 @@ ${COMPANY_MAIL}`;
 function offerForm(r, to) {
   open("Offerte voor " + esc(r.name), `
     <label class="w">Aan<input id="o_to" type="email" value="${esc(to)}" placeholder="E-mailadres van de klant"></label>
-    <label>Prijs in euro<input id="o_price" inputmode="decimal"></label><label>Levertijd in weken<input id="o_weeks" inputmode="numeric"></label>
+    <label>Prijs in euro<input id="o_price" inputmode="decimal" value="${esc(r.offer_amount)}"></label><label>Levertijd in weken<input id="o_weeks" inputmode="numeric" value="${esc(r.offer_weeks)}"></label>
     <label class="w">Onderwerp<input id="o_sub" value="${esc("Offerte website voor " + r.name)}"></label>
-    <label class="w">Bericht<textarea id="o_body" rows="12">${esc(offerText(r))}</textarea></label>
+    <label class="w">Bericht<textarea id="o_body" rows="12">${esc(offerText(r, r.offer_amount, r.offer_weeks))}</textarea></label>
     <div class="w sub">Verstuur vanuit ${COMPANY_MAIL}. Klik daarna op “Ik heb verzonden”.</div>`,
     "Openen in Gmail", `<button class="btn d" id="o_sent">Ik heb verzonden</button>`);
   $("o_price").oninput = $("o_weeks").oninput = () => { $("o_body").value = offerText(r, $("o_price").value.trim(), $("o_weeks").value.trim()); };
@@ -540,7 +558,8 @@ function offerForm(r, to) {
   };
   $("o_sent").onclick = async () => {
     const a = address(); if (!a || !confirm("Is de offerte echt verzonden?")) return;
-    if (a !== r.contact_email && !await save({contact_email:a}, r.id)) return;
+    const price = parseFloat($("o_price").value.replace(",", ".")), weeks = parseInt($("o_weeks").value, 10);
+    if (!await save({contact_email:a, offer_amount:isNaN(price) ? null : price, offer_weeks:isNaN(weeks) ? null : weeks}, r.id)) return;
     close();
     if (["nieuw","gemaild","geinteresseerd","gesprek","niet_geinteresseerd"].includes(find(String(r.id)).status)) await setStatus(String(r.id), "offerte");
     await log(r.id, "Offerte verzonden naar " + a);
@@ -550,11 +569,565 @@ const baseForm = form;
 form = item => {
   baseForm(item);
   if (!item) return;
-  const b = document.createElement("button");
-  b.className = "btn p w"; b.textContent = "Offerte sturen";
-  b.onclick = () => offerForm(item, $("f_mail").value.trim() || item.contact_email);
-  document.querySelector("#box .f").prepend(b);
+  const row = document.createElement("div");
+  row.className = "w mailrow";
+  row.innerHTML = `<button class="btn" data-x="first">Eerste mail</button><button class="btn" data-x="follow">Opvolgmail</button><button class="btn p" data-x="offer">Offerte sturen</button><button class="btn" data-x="chat">Delen in chat</button>`;
+  row.onclick = e => {
+    const k = e.target.dataset.x; if (!k) return;
+    const to = $("f_mail").value.trim() || item.contact_email;
+    if (k === "offer") offerForm(item, to); else if (k === "chat") window.CHAT?.share("p", item.id); else window.MAIL?.open(item, k, to);
+  };
+  document.querySelector("#box .f").prepend(row);
+  window.CHECK?.show();
 };
+
+/* ====== FACTUREN EN ONDERHOUD ======
+   Plak dit blok in je <script>, vlak vóór de regel: sb.auth.getSession().then(...
+   Het voegt een tab "Facturen" toe (ook op gsm) en past niets aan je bestaande code aan. */
+(() => {
+const PAY = {open:"Openstaand", betaald:"Betaald"};
+const SVC = {domein:"Domeinnaam", hosting:"Hosting", onderhoud:"Onderhoudscontract"};
+const WARN_DAYS = 30; /* vanaf hoeveel dagen vóór de vervaldatum je een waarschuwing ziet */
+let invoices = [], services = [], ftab = "", chan = null;
+
+/* ---------- Stijl ---------- */
+const style = document.createElement("style");
+style.textContent = `
+.fx{display:grid;grid-template-columns:minmax(0,1.5fr) 110px minmax(0,1fr) 150px auto;gap:12px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-bottom:8px;overflow-wrap:anywhere}
+.fx select{width:100%;font-weight:700;border:0;background:var(--b);color:var(--c)}
+.pay-open{--c:#d97706;--b:#fef3c7}.pay-betaald{--c:#059669;--b:#d1fae5}
+.exp-ok{color:#059669}.exp-soon{color:#b45309;font-weight:700}.exp-over{color:#dc2626;font-weight:700}
+.tab.on b{color:var(--acc)}.fin-h{margin:22px 2px 8px;font-size:15px}
+:root[data-theme="dark"] .fx{background:#181c25}
+:root[data-theme="dark"] .fx select{background:var(--line);color:var(--ink)}
+@media(max-width:800px){
+.fx{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:12px 0;margin:0}
+.fx .acts{display:none}
+:root[data-theme="dark"] .fx{background:none}
+nav [data-v="fin"]::before{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6'/%3E%3C/svg%3E")}
+}`;
+document.head.append(style);
+
+/* ---------- Tab en sectie toevoegen ---------- */
+const navBtn = document.createElement("button");
+navBtn.className = "btn"; navBtn.dataset.v = "fin"; navBtn.textContent = "Facturen";
+$("nav").append(navBtn);
+const sec = document.createElement("section");
+sec.id = "v-fin"; sec.className = "hide";
+$("v-list").after(sec);
+
+/* ---------- Hulpfuncties ---------- */
+const eur = n => Number(n || 0).toLocaleString("nl-BE", {style:"currency", currency:"EUR"});
+const pname = id => rows.find(r => String(r.id) === String(id))?.name || "";
+const until = d => Math.ceil((new Date(d + "T12:00") - new Date(today() + "T12:00")) / 864e5);
+const expCls = d => { const n = until(d); return n < 0 ? "exp-over" : n <= WARN_DAYS ? "exp-soon" : "exp-ok"; };
+const expTxt = d => { const n = until(d); return n < 0 ? `${-n} d. verlopen` : n === 0 ? "vandaag" : `over ${n} d.`; };
+const overdue = f => f.status === "open" && f.due && f.due < today();
+const byExp = (a, b) => (a.expires || "9").localeCompare(b.expires || "9");
+const clientOpts = () => rows.map(r => [String(r.id), r.name]).sort((a, b) => a[1].localeCompare(b[1]));
+const num = x => { const n = parseFloat(String($(x).value).replace(",", ".")); return isNaN(n) ? null : n; };
+
+async function finSave(table, data, id) {
+  const t = sb.from(table);
+  const {error} = await (id ? t.update(data).eq("id", id) : t.insert(data));
+  if (error) { toast("Opslaan mislukt: " + error.message); return false; }
+  await load(); return true;
+}
+const finDelete = (table, item, what) => async () => {
+  if (!confirm(`${what} verwijderen?`)) return;
+  const {error} = await sb.from(table).delete().eq("id", item.id);
+  if (error) return toast("Verwijderen mislukt: " + error.message);
+  close(); toast("Verwijderd"); load();
+};
+
+/* ---------- Overzicht ---------- */
+function renderFin() {
+  const sum = l => l.reduce((n, f) => n + Number(f.amount || 0), 0);
+  const paid = invoices.filter(f => f.status === "betaald"), open_ = invoices.filter(f => f.status === "open"), late_ = open_.filter(overdue);
+  const infra = services.filter(s => s.kind !== "onderhoud").sort(byExp);
+  const soon = infra.filter(s => s.expires && until(s.expires) <= WARN_DAYS);
+  const contracts = services.filter(s => s.kind === "onderhoud").sort(byExp);
+  const toBill = rows.filter(r => ["lopend", "afgerond"].includes(r.status) && r.offer_amount && !invoices.some(f => String(f.prospect_id) === String(r.id)));
+  const without = rows.filter(r => ["lopend", "afgerond"].includes(r.status) && !contracts.some(c => String(c.prospect_id) === String(r.id)));
+  const list = (ftab === "open" ? open_ : ftab === "late" ? late_ : ftab === "betaald" ? paid : invoices)
+    .slice().sort((a, b) => (a.status === "open" ? 0 : 1) - (b.status === "open" ? 0 : 1) || (a.due || "9").localeCompare(b.due || "9"));
+  const stats = [["Openstaand", eur(sum(open_)), "open"], ["Te laat", late_.length, "late"], ["Betaald", eur(sum(paid)), "betaald"], [`Vervalt binnen ${WARN_DAYS} dagen`, soon.length, ""]];
+
+  const invoiceRow = f => `<article class="fx pay-${esc(f.status)}">
+    <div><div class="name" data-fe="${esc(f.id)}">${esc(f.number || "Zonder nummer")}</div><div class="sub">${esc(pname(f.prospect_id) || "Geen klant")}${f.link ? ` <a href="${esc(fixUrl(f.link))}" target="_blank" rel="noopener">Open factuur</a>` : ""}</div></div>
+    <div><b>${eur(f.amount)}</b></div>
+    <div class="sub ${overdue(f) ? "late" : ""}">${f.due ? "Vervalt " + nice(f.due) + (overdue(f) ? ", te laat" : "") : "Geen vervaldatum"}</div>
+    <div><select data-fs="${esc(f.id)}" aria-label="Betaalstatus">${opts(Object.entries(PAY), f.status)}</select>${f.paid_at ? `<div class="sub">Betaald op ${nice(f.paid_at)}</div>` : ""}</div>
+    <div class="acts"><button class="btn" data-fe="${esc(f.id)}">Bewerk</button></div></article>`;
+  const infraItem = s => `<button class="item" data-se="${esc(s.id)}"><b>${esc(s.name)}</b> <span class="sub">${esc([SVC[s.kind], s.provider].filter(Boolean).join(", "))}</span><br><span class="sub">${esc(pname(s.prospect_id) || "Geen klant")}${s.expires ? `, <span class="${expCls(s.expires)}">${nice(s.expires)} (${expTxt(s.expires)})</span>` : ""}</span></button>`;
+  const contractItem = c => `<button class="item" data-se="${esc(c.id)}"><b>${esc(pname(c.prospect_id) || c.name)}</b> <span class="sub">${esc([c.name, c.price ? eur(c.price) + " per jaar" : ""].filter(Boolean).join(", "))}</span><br><span class="sub">${c.expires ? `Verlengt of loopt af: <span class="${expCls(c.expires)}">${nice(c.expires)}</span>` : "Geen einddatum"}</span></button>`;
+
+  sec.innerHTML = `<div class="tools"><h2 class="month">Facturen en onderhoud</h2><button class="btn p" data-nf>+ Factuur</button><button class="btn" data-ns>+ Dienst</button></div>
+    <div class="note" style="margin:6px 2px 14px">De facturen zelf maak je in je boekhoudpakket. Hier hou je bij wie betaald heeft en wat er wanneer vervalt.</div>
+    <div class="tabs">${stats.map(([t, n, k]) => k ? `<button class="tab ${ftab === k ? "on" : ""}" data-ft="${k}"><b>${n}</b>${t}</button>` : `<div class="tab"><b>${n}</b>${t}</div>`).join("")}</div>
+    <h3 class="fin-h">Facturen${ftab ? `: ${esc(stats.find(s => s[2] === ftab)[0].toLowerCase())}` : ""}</h3>
+    ${list.map(invoiceRow).join("") || `<div class="empty">Geen facturen. Voeg er een toe met “+ Factuur”.</div>`}
+    <div class="grid" style="margin-top:22px">
+      ${panel("Nog te factureren", toBill.map(r => `<button class="item" data-nb="${esc(r.id)}"><b>${esc(r.name)}</b><br><span class="sub">Offerte ${eur(r.offer_amount)}, factuur maken</span></button>`).join(""))}
+      ${panel("Domeinen en hosting", infra.map(infraItem).join(""))}
+      ${panel("Onderhoudscontracten", contracts.map(contractItem).join(""))}
+      ${panel("Opgeleverd, nog zonder contract", without.map(r => `<button class="item" data-nc="${esc(r.id)}"><b>${esc(r.name)}</b><br><span class="sub">Contract toevoegen</span></button>`).join(""))}
+    </div>`;
+}
+
+/* ---------- Formulieren ---------- */
+function invoiceForm(item, preset = {}) {
+  const f = item || {status:"open", issued:today(), ...preset};
+  open(item ? "Factuur bewerken" : "Factuur toevoegen", `
+    <label class="w">Klant<select id="i_pro">${opts(clientOpts(), String(f.prospect_id), "Kies een klant")}</select></label>
+    <label>Factuurnummer<input id="i_nr" value="${esc(f.number)}" placeholder="Zoals in je boekhoudpakket"></label>
+    <label>Bedrag in euro (incl. btw)<input id="i_amt" inputmode="decimal" value="${esc(f.amount)}"></label>
+    <label>Factuurdatum<input id="i_issued" type="date" value="${esc(f.issued)}"></label>
+    <label>Vervaldatum<input id="i_due" type="date" value="${esc(f.due)}"></label>
+    <label>Status<select id="i_status">${opts(Object.entries(PAY), f.status)}</select></label>
+    <label>Betaald op<input id="i_paid" type="date" value="${esc(f.paid_at)}"></label>
+    <label class="w">Link naar de factuur in je boekhoudpakket<input id="i_link" value="${esc(f.link)}"></label>
+    <label class="w">Info<textarea id="i_info" rows="2">${esc(f.info)}</textarea></label>`,
+    "Opslaan", item ? `<button class="btn d" id="x">Verwijderen</button>` : "");
+  if (item) $("x").onclick = finDelete("facturen", item, "Deze factuur");
+  if (item) { const b = document.createElement("button"); b.className = "btn w"; b.textContent = "Delen in chat"; b.onclick = () => window.CHAT?.share("f", item.id); document.querySelector("#box .f").prepend(b); }
+  else $("i_pro").onchange = () => { const r = rows.find(x => String(x.id) === $("i_pro").value); if (r?.offer_amount && !$("i_amt").value) $("i_amt").value = r.offer_amount; };
+  $("s").onclick = async () => {
+    const v = x => $(x).value.trim() || null, status = $("i_status").value, amount = num("i_amt");
+    if (!v("i_pro")) return toast("Kies een klant");
+    if (amount === null) return toast("Vul een bedrag in");
+    const data = {prospect_id:v("i_pro"), number:v("i_nr"), amount, issued:v("i_issued"), due:v("i_due"), status,
+      paid_at: status === "betaald" ? v("i_paid") || today() : null, link: v("i_link") ? fixUrl(v("i_link")) : null, info:v("i_info")};
+    if (await finSave("facturen", data, item?.id)) { if (!item) window.CHECK?.auto(data.prospect_id, "factuur"); close(); toast("Opgeslagen"); }
+  };
+}
+function serviceForm(item, preset = {}) {
+  const s = item || {kind:"domein", ...preset};
+  open(item ? "Dienst bewerken" : "Dienst toevoegen", `
+    <label>Soort<select id="d_kind">${opts(Object.entries(SVC), s.kind)}</select></label>
+    <label>Naam<input id="d_name" value="${esc(s.name)}" placeholder="bv. jouwbedrijf.be of Onderhoud basis"></label>
+    <label class="w">Klant<select id="d_pro">${opts(clientOpts(), String(s.prospect_id), "Kies een klant")}</select></label>
+    <label>Aanbieder<input id="d_prov" value="${esc(s.provider)}" placeholder="bv. Combell"></label>
+    <label>Vervalt of verlengt op<input id="d_exp" type="date" value="${esc(s.expires)}"></label>
+    <label>Prijs per jaar in euro<input id="d_price" inputmode="decimal" value="${esc(s.price)}"></label>
+    <label class="w">Info<textarea id="d_info" rows="2">${esc(s.info)}</textarea></label>`,
+    "Opslaan", item ? `<button class="btn d" id="x">Verwijderen</button>` : "");
+  if (item) $("x").onclick = finDelete("diensten", item, "Deze dienst");
+  $("s").onclick = async () => {
+    const v = x => $(x).value.trim() || null;
+    if (!v("d_name") || !v("d_pro")) return toast("Vul een naam in en kies een klant");
+    const data = {kind:$("d_kind").value, name:v("d_name"), prospect_id:v("d_pro"), provider:v("d_prov"), expires:v("d_exp"), price:num("d_price"), info:v("d_info")};
+    if (await finSave("diensten", data, item?.id)) { if (!item) window.CHECK?.auto(data.prospect_id, data.kind); close(); toast("Opgeslagen"); }
+  };
+}
+
+/* ---------- Klikken ---------- */
+sec.onclick = e => {
+  const hit = q => e.target.closest(q); let el;
+  if (el = hit("[data-fe]")) return invoiceForm(invoices.find(f => String(f.id) === el.dataset.fe));
+  if (hit("[data-nf]")) return invoiceForm();
+  if (el = hit("[data-nb]")) { const r = rows.find(x => String(x.id) === el.dataset.nb); return invoiceForm(null, {prospect_id:r.id, amount:r.offer_amount}); }
+  if (el = hit("[data-se]")) return serviceForm(services.find(s => String(s.id) === el.dataset.se));
+  if (hit("[data-ns]")) return serviceForm();
+  if (el = hit("[data-nc]")) return serviceForm(null, {kind:"onderhoud", name:"Onderhoud", prospect_id:el.dataset.nc});
+  if (el = hit("[data-ft]")) { ftab = ftab === el.dataset.ft ? "" : el.dataset.ft; renderFin(); }
+};
+sec.onchange = async e => {
+  const id = e.target.dataset.fs; if (!id) return;
+  const status = e.target.value;
+  await finSave("facturen", {status, paid_at: status === "betaald" ? today() : null}, id);
+};
+
+window.FIN = {form: invoiceForm, get invoices() { return invoices; }};
+
+/* ---------- Koppelen aan je bestaande code ---------- */
+const baseLoad = load;
+load = async () => {
+  const [fa, di] = await Promise.all([sb.from("facturen").select("*").order("due"), sb.from("diensten").select("*").order("expires")]);
+  if (fa.error || di.error) toast("Facturen laden mislukt: voer eerst facturen.sql uit");
+  invoices = fa.data || []; services = di.data || [];
+  return baseLoad();
+};
+const baseRender = render;
+render = () => {
+  baseRender();
+  sec.classList.toggle("hide", view !== "fin");
+  if (view === "fin") renderFin();
+};
+sb.auth.onAuthStateChange((_e, s) => {
+  if (s?.user && !chan) chan = sb.channel("fin-live")
+    .on("postgres_changes", {event:"*", schema:"public", table:"facturen"}, () => load())
+    .on("postgres_changes", {event:"*", schema:"public", table:"diensten"}, () => load())
+    .subscribe();
+  if (!s?.user && chan) { sb.removeChannel(chan); chan = null; }
+});
+})();
+/* ====== MAILSJABLONEN, OPLEVERING, CHAT EN WHITEBOARD ====== */
+(() => {
+let messages = [], wb = [], chan = null, tool = "move", pen = "#172033", noteColor = "yellow", boardBusy = false, dirty = false;
+const myName = () => me || user?.email || "";
+const pn = id => rows.find(r => String(r.id) === String(id))?.name || "";
+
+/* ---------- Stijl ---------- */
+const style = document.createElement("style");
+style.textContent = `
+.acts{gap:6px}.mailrow{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--ink);padding:5px 0}.chk input{width:18px;height:18px;flex:none}
+.bdg{background:#dc2626;color:#fff;border-radius:99px;font-size:11px;padding:0 6px;margin-left:6px}
+.x{border:0;background:none;color:var(--mute);cursor:pointer;font-size:18px;line-height:1;padding:0 4px}
+.chat{display:flex;flex-direction:column;height:calc(100vh - 48px)}
+.clist{flex:1;overflow-y:auto;padding:4px 2px}
+.msg{display:flex;gap:10px;padding:8px 0;align-items:flex-start}.mbody{min-width:0;flex:1}.mbody .x{float:right}
+.mb{white-space:pre-wrap;overflow-wrap:anywhere}.mb a{color:var(--acc)}
+.chip2{display:inline-block;margin-top:6px;border:1px solid var(--line);background:#fff;border-radius:99px;padding:4px 12px;font-weight:600;color:var(--acc);cursor:pointer;max-width:100%;overflow-wrap:anywhere;text-align:left}
+.cbar{display:flex;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--line)}.cbar select{flex:1 1 100%}.cbar textarea{flex:1;resize:none;min-width:0}
+:root[data-theme="dark"] .chip2{background:#181c25}
+.wbbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.wbbar .btn.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.sw{width:24px;height:24px;border-radius:50%;border:2px solid var(--line);padding:0;cursor:pointer;background:var(--s)}.sw.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--acc)}
+.sep{width:1px;height:24px;background:var(--line);margin:0 4px}
+.wbscroll{overflow:auto;height:calc(100vh - 120px);border:1px solid var(--line);border-radius:12px;background:#fff}
+.wbcanvas{position:relative;width:2400px;height:1600px;background-image:radial-gradient(#d5d9e2 1px,transparent 1px);background-size:24px 24px}
+#wbsvg{position:absolute;inset:0;pointer-events:none}#wbn{position:absolute;inset:0}
+.wbcanvas.pen #wbsvg{pointer-events:all;touch-action:none;cursor:crosshair}
+.wbcanvas.pen #wbn,.wbcanvas.erase #wbn{pointer-events:none}
+.hit{stroke:transparent;fill:none;pointer-events:none}.wbcanvas.erase .hit{pointer-events:stroke;cursor:pointer}
+.wn{position:absolute;width:210px;border-radius:10px;box-shadow:0 4px 12px -4px #17203355;background:var(--n);color:#172033;display:flex;flex-direction:column;overflow:hidden}
+.c-yellow{--n:#fef3c7}.c-blue{--n:#dbeafe}.c-green{--n:#d1fae5}.c-pink{--n:#fce7f3}
+.nh{display:flex;justify-content:space-between;align-items:center;padding:3px 8px;font-size:11px;font-weight:700;cursor:grab;touch-action:none;background:#0000000f}
+.nh .x,.wn .sub{color:#172033}
+.nb{display:flex;gap:6px;padding:6px 8px 4px;align-items:flex-start}.nb input{width:18px;height:18px;flex:none;margin-top:3px}
+.wn textarea{flex:1;width:100%;resize:none;border:0!important;background:transparent!important;color:#172033!important;padding:2px;font-size:14px}
+.wn.done textarea{text-decoration:line-through;opacity:.6}
+.wn select{margin:0 8px 6px;width:calc(100% - 16px);background:#ffffff99!important;color:#172033!important;border:0;font-size:12px;padding:4px 6px}
+.wn a{display:block;padding:0 8px 6px;font-weight:600}
+@media(max-width:800px){
+nav{overflow-x:auto;scrollbar-width:none}nav .btn{flex:1 0 70px}
+body[data-view="chat"] #add,body[data-view="wb"] #add{display:none}
+body[data-view="chat"] main.wrap,body[data-view="wb"] main.wrap{padding-bottom:70px}
+.chat{height:calc(100dvh - 140px)}.wbscroll{height:calc(100dvh - 230px)}
+nav [data-v="chat"]::before{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4h16v12H8l-4 4z'/%3E%3C/svg%3E")}
+nav [data-v="wb"]::before{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 21l3-1 12-12-2-2L4 18zM14 6l2 2'/%3E%3C/svg%3E")}
+}`;
+document.head.append(style);
+
+/* ---------- Tabs en secties ---------- */
+const chatBtn = document.createElement("button"), wbBtn = document.createElement("button");
+chatBtn.className = wbBtn.className = "btn"; chatBtn.dataset.v = "chat"; wbBtn.dataset.v = "wb";
+chatBtn.textContent = "Chat"; wbBtn.textContent = "Whiteboard";
+$("nav").append(chatBtn, wbBtn);
+const chatSec = document.createElement("section"), wbSec = document.createElement("section");
+chatSec.id = "v-chat"; wbSec.id = "v-wb"; chatSec.className = wbSec.className = "hide";
+$("v-list").after(chatSec, wbSec);
+
+/* =====================================================
+   1. MAILSJABLONEN  (pas hier de teksten aan)
+   ===================================================== */
+const sign = () => `Met vriendelijke groeten,\n${me || "Het team"}\nRolust Design\n${COMPANY_MAIL}`;
+const siteOf = r => r.url ? `uw website ${host(r.url)}` : "uw website";
+const MAILS = {
+  first: {
+    label: "Eerste mail",
+    sub: r => r.website_type === "geen" ? `Een website voor ${r.name}?` : `Een nieuwe website voor ${r.name}?`,
+    body: r => `Beste ${r.name},
+
+${r.website_type === "geen"
+  ? `Ik merkte dat ${r.name} online nog geen eigen website heeft. Veel klanten zoeken eerst op hun gsm naar openingsuren, adres en foto's, dus een eigen website maakt u makkelijker vindbaar.`
+  : `Ik kwam ${siteOf(r)} tegen. Er valt volgens ons winst te halen, vooral op gsm en in hoe vlot klanten u kunnen contacteren.`}
+
+Wij zijn Rolust Design. Wij maken betaalbare websites voor lokale bedrijven${r.city ? " in " + r.city + " en omgeving" : ""}. Mag ik u vrijblijvend een voorstel sturen, of past een kort telefoongesprek beter?
+
+Past dit niet bij u, laat het gerust weten. Dan mailen wij u niet meer.
+
+${sign()}`
+  },
+  follow: {
+    label: "Opvolgmail",
+    sub: r => `Opvolging: website voor ${r.name}`,
+    body: r => {
+      const d = r.emailed_at ? days(r.emailed_at) : 0, when = d === 1 ? "gisteren" : d > 1 ? `${d} dagen geleden` : "onlangs";
+      return `Beste ${r.name},
+
+Ik stuurde u ${when} een mail over een website voor ${r.name}. Ik wil even nagaan of die goed is aangekomen.
+
+Heeft u interesse, antwoord dan gewoon op deze mail. Dan stuur ik u een vrijblijvend voorstel of bel ik u kort.
+
+Heeft u geen interesse, laat het dan gerust weten. Dan sluiten wij dit dossier.
+
+${sign()}`;
+    }
+  }
+};
+function mailForm(r, kind, to) {
+  const M = MAILS[kind];
+  open(`${M.label} voor ${esc(r.name)}`, `
+    <label class="w">Aan<input id="m_to" type="email" value="${esc(to || r.contact_email)}" placeholder="E-mailadres van het bedrijf"></label>
+    <label class="w">Onderwerp<input id="m_sub" value="${esc(M.sub(r))}"></label>
+    <label class="w">Bericht<textarea id="m_body" rows="12">${esc(M.body(r))}</textarea></label>
+    <div class="w sub">Verstuur vanuit ${COMPANY_MAIL}. Klik daarna op “Ik heb verzonden”: dan wordt de status bijgewerkt en verschijnt het in de activiteit.</div>`,
+    "Openen in Gmail", `<button class="btn d" id="m_sent">Ik heb verzonden</button>`);
+  const address = () => { const v = $("m_to").value.trim(); if (/^\S+@\S+\.\S+$/.test(v)) return v; toast("Vul een geldig e-mailadres in"); return null; };
+  $("s").onclick = () => {
+    const a = address(); if (!a) return;
+    const e = encodeURIComponent, su = e($("m_sub").value), body = e($("m_body").value);
+    if (phone.matches) location.href = `mailto:${e(a)}?subject=${su}&body=${body}`;
+    else Object.assign(document.createElement("a"), {href:`https://mail.google.com/mail/?authuser=${e(COMPANY_MAIL)}&view=cm&fs=1&to=${e(a)}&su=${su}&body=${body}`, target:"_blank", rel:"noopener"}).click();
+  };
+  $("m_sent").onclick = async () => {
+    const a = address(); if (!a || !confirm("Is de mail echt verzonden?")) return;
+    const cur = find(String(r.id)) || r;
+    close();
+    if (cur.status === "nieuw") {
+      if (a !== cur.contact_email && !await save({contact_email:a}, r.id)) return;
+      await setStatus(String(r.id), "gemaild");
+    } else if (!await save({emailed_at:new Date().toISOString(), ...(a !== cur.contact_email ? {contact_email:a} : {})}, r.id)) return;
+    await log(r.id, `${M.label} verzonden naar ${a}`);
+  };
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-mail]"); if (!b) return;
+  const r = find(b.dataset.mid); if (r) mailForm(r, b.dataset.mail, r.contact_email);
+});
+window.MAIL = {open: mailForm};
+
+/* =====================================================
+   2. CHECKLIST NA OPLEVERING
+   ===================================================== */
+function showChecks() {
+  const el = $("chk"); if (!el || !openId) return;
+  el.innerHTML = Object.entries(CHECKS).map(([k, t]) => {
+    const c = checks.find(x => String(x.prospect_id) === openId && x.item === k);
+    return `<label class="chk"><input type="checkbox" data-chk="${k}" ${c ? "checked" : ""}><span>${esc(t)}</span>${c ? `<span class="sub">${esc(c.done_by || "")}, ${nice(c.done_at)}</span>` : ""}</label>`;
+  }).join("");
+}
+$("box").addEventListener("change", async e => {
+  const k = e.target.dataset?.chk; if (!k || !openId) return;
+  const id = openId, on = e.target.checked, t = sb.from("checks");
+  const {error} = on ? await t.upsert({prospect_id:id, item:k, done_by:myName()}, {onConflict:"prospect_id,item"}) : await t.delete().eq("prospect_id", id).eq("item", k);
+  if (error) { toast("Opslaan mislukt: " + error.message); return load(); }
+  await load();
+  const r = find(id);
+  if (on && r && r.status === "lopend" && Object.keys(CHECKS).every(x => hasCheck(r, x)) && confirm("Alles is afgevinkt. Project op Afgerond zetten?")) await setStatus(id, "afgerond");
+});
+async function auto(pid, item) {
+  if (!pid || !CHECKS[item] || checks.some(c => String(c.prospect_id) === String(pid) && c.item === item)) return;
+  await sb.from("checks").upsert({prospect_id:pid, item, done_by:myName()}, {onConflict:"prospect_id,item"});
+  load();
+}
+window.CHECK = {show: showChecks, auto};
+
+/* =====================================================
+   3. CHAT
+   ===================================================== */
+chatSec.innerHTML = `<div class="chat"><div class="clist" id="clist" aria-live="polite"></div>
+  <div class="cbar"><select id="cattach" aria-label="Koppel aan een bedrijf of factuur"></select>
+  <textarea id="cin" rows="2" placeholder="Schrijf een bericht, plak gerust links…" aria-label="Bericht"></textarea><button class="btn p" id="csend">Verstuur</button></div></div>`;
+const link = s => String(s || "").split(/(https?:\/\/\S+)/g).map((p, i) => i % 2 ? `<a href="${esc(p)}" target="_blank" rel="noopener">${esc(p)}</a>` : esc(p)).join("");
+const chip = m => {
+  if (m.prospect_id) return pn(m.prospect_id) ? `<button class="chip2" data-cp="${esc(m.prospect_id)}">Bedrijf: ${esc(pn(m.prospect_id))}</button>` : "";
+  if (m.factuur_id) {
+    const f = (window.FIN?.invoices || []).find(x => String(x.id) === String(m.factuur_id));
+    return f ? `<button class="chip2" data-cf="${esc(f.id)}">Factuur: ${esc(f.number || "zonder nummer")}, ${esc(pn(f.prospect_id) || "geen klant")}, ${eur(f.amount)}${f.status === "betaald" ? ", betaald" : ""}</button>` : "";
+  }
+  return "";
+};
+const msgHtml = m => `<div class="msg">${av(m.author)}<div class="mbody"><b>${esc(m.author)}</b> <span class="sub">${new Date(m.created_at).toLocaleString("nl-BE", {day:"numeric", month:"short", hour:"2-digit", minute:"2-digit"})}</span>${m.author === myName() ? `<button class="x" data-md="${esc(m.id)}" aria-label="Verwijder bericht">×</button>` : ""}<div class="mb">${link(m.body)}</div>${chip(m)}</div></div>`;
+function renderChat() {
+  const sel = $("cattach"), cur = sel.value, list = $("clist");
+  sel.innerHTML = `<option value="">Geen koppeling</option><optgroup label="Bedrijven">${rows.slice().sort((a, b) => a.name.localeCompare(b.name)).map(r => `<option value="p:${esc(r.id)}">${esc(r.name)}</option>`).join("")}</optgroup><optgroup label="Facturen">${(window.FIN?.invoices || []).map(f => `<option value="f:${esc(f.id)}">${esc((f.number || "Factuur") + ", " + (pn(f.prospect_id) || "geen klant"))}</option>`).join("")}</optgroup>`;
+  sel.value = cur;
+  const near = !list.dataset.init || list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+  list.innerHTML = messages.map(msgHtml).join("") || `<div class="empty">Nog geen berichten. Zeg hallo, of deel een bedrijf of factuur.</div>`;
+  if (near) list.scrollTop = list.scrollHeight;
+  list.dataset.init = "1";
+}
+async function send() {
+  const body = $("cin").value.trim(), at = $("cattach").value;
+  if (!body && !at) return;
+  const row = {author:myName(), body:body || null};
+  if (at.startsWith("p:")) row.prospect_id = at.slice(2); else if (at.startsWith("f:")) row.factuur_id = Number(at.slice(2));
+  $("csend").disabled = true;
+  const {error} = await sb.from("berichten").insert(row);
+  $("csend").disabled = false;
+  if (error) return toast("Versturen mislukt: " + error.message);
+  $("cin").value = ""; $("cattach").value = ""; $("clist").dataset.init = "";
+  await load(); $("cin").focus();
+}
+$("csend").onclick = send;
+$("cin").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && matchMedia("(pointer:fine)").matches) { e.preventDefault(); send(); } };
+chatSec.addEventListener("click", async e => {
+  const hit = q => e.target.closest(q); let el;
+  if (el = hit("[data-cp]")) { const r = find(el.dataset.cp); if (r) form(r); }
+  else if (el = hit("[data-cf]")) { const f = (window.FIN?.invoices || []).find(x => String(x.id) === el.dataset.cf); if (f) window.FIN.form(f); }
+  else if (el = hit("[data-md]")) {
+    if (!confirm("Dit bericht verwijderen?")) return;
+    const {error} = await sb.from("berichten").delete().eq("id", el.dataset.md);
+    if (error) toast("Verwijderen mislukt: " + error.message); else load();
+  }
+});
+function share(kind, id) {
+  close(); view = "chat"; render();
+  $("cattach").value = kind + ":" + id; $("cin").focus();
+}
+window.CHAT = {share};
+const seenKey = () => "chat_seen_" + (user?.id || "");
+function badge() {
+  let seen = ""; try { seen = localStorage.getItem(seenKey()) || ""; if (!seen) { seen = new Date().toISOString(); localStorage.setItem(seenKey(), seen); } } catch {}
+  const n = view === "chat" ? 0 : messages.filter(m => m.author !== myName() && (!seen || new Date(m.created_at) > new Date(seen))).length;
+  chatBtn.innerHTML = `Chat${n ? ` <span class="bdg">${n}</span>` : ""}`;
+  if (view === "chat" && messages.length) try { localStorage.setItem(seenKey(), messages[messages.length - 1].created_at); } catch {}
+}
+
+/* =====================================================
+   4. WHITEBOARD
+   ===================================================== */
+const PENS = ["#172033", "#dc2626", "#2563eb", "#059669"], NOTE_COLORS = {yellow:"#fef3c7", blue:"#dbeafe", green:"#d1fae5", pink:"#fce7f3"};
+wbSec.innerHTML = `<div class="wbbar">
+  <button class="btn" data-tool="move">Verplaatsen</button><button class="btn" data-tool="pen">Pen</button><button class="btn" data-tool="erase">Gum</button>
+  ${PENS.map(c => `<button class="sw" style="--s:${c}" data-pc="${c}" aria-label="Penkleur ${c}"></button>`).join("")}
+  <span class="sep"></span>
+  <button class="btn p" data-add="note">+ Notitie</button><button class="btn p" data-add="todo">+ To-do</button>
+  ${Object.entries(NOTE_COLORS).map(([k, c]) => `<button class="sw" style="--s:${c}" data-nc="${k}" aria-label="Kleur ${k}"></button>`).join("")}
+  <span class="sep"></span><button class="btn" data-undo>Ongedaan</button><button class="btn" data-clear>Tekeningen wissen</button></div>
+  <div class="wbscroll" id="wbs"><div class="wbcanvas" id="wbc"><svg id="wbsvg" width="2400" height="1600"></svg><div id="wbn"></div></div></div>`;
+function syncBoard() {
+  $("wbc").className = "wbcanvas " + tool;
+  wbSec.querySelectorAll("[data-tool]").forEach(b => b.classList.toggle("on", b.dataset.tool === tool));
+  wbSec.querySelectorAll("[data-pc]").forEach(b => b.classList.toggle("on", b.dataset.pc === pen));
+  wbSec.querySelectorAll("[data-nc]").forEach(b => b.classList.toggle("on", b.dataset.nc === noteColor));
+}
+const noteHtml = b => {
+  const todo = b.kind === "todo", urls = String(b.text || "").match(/https?:\/\/\S+/g) || [];
+  return `<div class="wn c-${esc(b.color || "yellow")} ${b.done ? "done" : ""}" data-id="${esc(b.id)}" style="left:${Number(b.x) || 0}px;top:${Number(b.y) || 0}px">
+    <div class="nh"><span>${esc(b.author || "")}</span><button class="x" data-del="${esc(b.id)}" aria-label="Verwijder">×</button></div>
+    <div class="nb">${todo ? `<input type="checkbox" data-done="${esc(b.id)}" ${b.done ? "checked" : ""} aria-label="Klaar">` : ""}<textarea data-t="${esc(b.id)}" rows="3" placeholder="${todo ? "To-do…" : "Notitie…"}">${esc(b.text)}</textarea></div>
+    ${todo ? `<select data-as="${esc(b.id)}" aria-label="Wie">${opts(same(TEAM), b.assignee, "Niemand")}</select>` : ""}
+    ${urls.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(host(u))}</a>`).join("")}</div>`;
+};
+function renderBoard() {
+  $("wbsvg").innerHTML = wb.filter(b => b.kind === "stroke").map(s => {
+    const pts = (s.data?.pts || []).map(p => p.join(",")).join(" ");
+    return `<g data-sid="${esc(s.id)}"><polyline points="${pts}" fill="none" stroke="${esc(s.color || "#172033")}" stroke-width="${Number(s.data?.w) || 3}" stroke-linecap="round" stroke-linejoin="round"/><polyline class="hit" points="${pts}" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+  }).join("");
+  $("wbn").innerHTML = wb.filter(b => b.kind !== "stroke").map(noteHtml).join("");
+  dirty = false; syncBoard();
+}
+const upd = async (id, patch) => {
+  const {error} = await sb.from("board_items").update({...patch, updated_at:new Date().toISOString()}).eq("id", id);
+  if (error) toast("Opslaan mislukt: " + error.message);
+  load();
+};
+const delRow = async id => {
+  const {error} = await sb.from("board_items").delete().eq("id", id);
+  if (error) toast("Verwijderen mislukt: " + error.message);
+  load();
+};
+async function addNote(kind) {
+  const s = $("wbs");
+  const {error} = await sb.from("board_items").insert({kind, x:Math.round(s.scrollLeft + 30 + Math.random() * 80), y:Math.round(s.scrollTop + 30 + Math.random() * 80), text:"", color:noteColor, author:myName(), done:false});
+  if (error) return toast("Toevoegen mislukt: " + error.message);
+  await load();
+  [...document.querySelectorAll("#wbn textarea")].pop()?.focus();
+}
+wbSec.addEventListener("click", async e => {
+  const hit = q => e.target.closest(q); let el;
+  if (el = hit("[data-tool]")) { tool = el.dataset.tool; syncBoard(); }
+  else if (el = hit("[data-pc]")) { pen = el.dataset.pc; tool = "pen"; syncBoard(); }
+  else if (el = hit("[data-nc]")) { noteColor = el.dataset.nc; syncBoard(); }
+  else if (el = hit("[data-add]")) { tool = "move"; syncBoard(); addNote(el.dataset.add); }
+  else if (hit("[data-undo]")) { const last = wb.filter(b => b.kind === "stroke" && b.author === myName()).pop(); if (last) delRow(last.id); }
+  else if (hit("[data-clear]")) {
+    if (!confirm("Alle tekeningen voor iedereen wissen? Notities en to-do's blijven staan.")) return;
+    const {error} = await sb.from("board_items").delete().eq("kind", "stroke");
+    if (error) toast("Wissen mislukt: " + error.message);
+    load();
+  }
+  else if (el = hit("[data-del]")) { const b = wb.find(x => String(x.id) === el.dataset.del); if (!b?.text || confirm("Deze kaart verwijderen?")) delRow(el.dataset.del); }
+});
+/* Tekenen en gummen */
+$("wbsvg").addEventListener("pointerdown", e => {
+  const svg = $("wbsvg");
+  if (tool === "erase") { const g = e.target.closest("[data-sid]"); if (g) delRow(g.dataset.sid); return; }
+  if (tool !== "pen") return;
+  e.preventDefault(); svg.setPointerCapture?.(e.pointerId);
+  const r = $("wbc").getBoundingClientRect(), pt = ev => [Math.round(ev.clientX - r.left), Math.round(ev.clientY - r.top)];
+  const pts = [pt(e)], color = pen, line = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+  boardBusy = true;
+  line.setAttribute("fill", "none"); line.setAttribute("stroke", color); line.setAttribute("stroke-width", "3");
+  line.setAttribute("stroke-linecap", "round"); line.setAttribute("stroke-linejoin", "round"); line.setAttribute("points", pts.join(" "));
+  svg.append(line);
+  const move = ev => { const p = pt(ev), l = pts[pts.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) < 3) return; pts.push(p); line.setAttribute("points", pts.join(" ")); };
+  const up = async () => {
+    svg.removeEventListener("pointermove", move); svg.removeEventListener("pointerup", up); svg.removeEventListener("pointercancel", up);
+    if (pts.length === 1) pts.push([pts[0][0] + 1, pts[0][1]]);
+    const {error} = await sb.from("board_items").insert({kind:"stroke", color, author:myName(), data:{pts, w:3}});
+    boardBusy = false;
+    if (error) toast("Tekening opslaan mislukt: " + error.message);
+    load();
+  };
+  svg.addEventListener("pointermove", move); svg.addEventListener("pointerup", up); svg.addEventListener("pointercancel", up);
+});
+/* Kaarten verslepen en bewerken */
+$("wbn").addEventListener("pointerdown", e => {
+  const h = e.target.closest(".nh"); if (!h || e.target.closest("button")) return;
+  const n = h.closest(".wn"); e.preventDefault(); h.setPointerCapture?.(e.pointerId);
+  const sx = e.clientX, sy = e.clientY, ox = n.offsetLeft, oy = n.offsetTop; let moved = false; boardBusy = true;
+  const move = ev => { moved = true; n.style.left = Math.max(0, ox + ev.clientX - sx) + "px"; n.style.top = Math.max(0, oy + ev.clientY - sy) + "px"; };
+  const up = async () => {
+    h.removeEventListener("pointermove", move); h.removeEventListener("pointerup", up); h.removeEventListener("pointercancel", up);
+    if (!moved) { boardBusy = false; return; }
+    await upd(n.dataset.id, {x:n.offsetLeft, y:n.offsetTop});
+    boardBusy = false;
+  };
+  h.addEventListener("pointermove", move); h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up);
+});
+$("wbn").addEventListener("change", e => {
+  const t = e.target;
+  if (t.dataset.t) upd(t.dataset.t, {text:t.value});
+  else if (t.dataset.done) upd(t.dataset.done, {done:t.checked});
+  else if (t.dataset.as) upd(t.dataset.as, {assignee:t.value || null});
+});
+$("wbn").addEventListener("focusin", e => { if (e.target.matches("textarea,select")) boardBusy = true; });
+$("wbn").addEventListener("focusout", () => {
+  boardBusy = false;
+  setTimeout(() => { if (dirty && view === "wb" && !boardBusy && !document.activeElement?.closest?.("#wbn")) renderBoard(); }, 150);
+});
+
+/* =====================================================
+   Koppelen aan je bestaande code
+   ===================================================== */
+const prevLoad = load;
+load = async () => {
+  const [c, m, b] = await Promise.all([
+    sb.from("checks").select("*"),
+    sb.from("berichten").select("*").order("created_at", {ascending:false}).limit(300),
+    sb.from("board_items").select("*").order("id")]);
+  if (c.error || m.error || b.error) toast("Chat, whiteboard of checklist laden mislukt: voer eerst facturen.sql uit");
+  checks = c.data || []; messages = (m.data || []).reverse(); wb = b.data || [];
+  await prevLoad();
+  showChecks();
+};
+const prevRender = render;
+render = () => {
+  prevRender();
+  chatSec.classList.toggle("hide", view !== "chat");
+  wbSec.classList.toggle("hide", view !== "wb");
+  document.body.dataset.view = view;
+  if (view === "chat") renderChat();
+  if (view === "wb") { if (boardBusy) dirty = true; else renderBoard(); }
+  badge();
+};
+let kickT;
+const kick = () => { clearTimeout(kickT); kickT = setTimeout(() => load(), 250); };
+sb.auth.onAuthStateChange((_e, s) => {
+  if (s?.user && !chan) chan = sb.channel("extra-live")
+    .on("postgres_changes", {event:"*", schema:"public", table:"berichten"}, kick)
+    .on("postgres_changes", {event:"*", schema:"public", table:"board_items"}, kick)
+    .on("postgres_changes", {event:"*", schema:"public", table:"checks"}, kick)
+    .subscribe();
+  if (!s?.user && chan) { sb.removeChannel(chan); chan = null; }
+});
+})();
 
 sb.auth.getSession().then(({data}) => setUser(data.session?.user));
 sb.auth.onAuthStateChange((_e, s) => setUser(s?.user));
