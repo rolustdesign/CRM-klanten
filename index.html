@@ -57,7 +57,46 @@ textarea{min-height:90px;resize:vertical}
 .login h1{margin:0 0 4px;font-size:24px;font-weight:800}.login p{color:var(--mute);margin:0 0 18px}
 .login .w{margin-bottom:12px}.err{color:#b91c1c;font-weight:600;margin-top:10px}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;font-weight:600;z-index:30}
-@media(max-width:600px){.f{grid-template-columns:1fr}}
+.nt small{color:var(--mute);display:block;max-width:220px}
+@media(max-width:700px){
+ body{font-size:15px}
+ .bar{padding:10px 14px;gap:8px}
+ .bar .sp{display:none}
+ .logo{flex:1 1 100%;font-size:18px}
+ .who{flex:1 1 100%;order:3}
+ .bar .btn{flex:1 1 auto;padding:10px 12px}
+ main{padding:14px}
+ .stats{grid-template-columns:1fr 1fr;gap:10px}
+ .stat{padding:12px}.stat b{font-size:24px}
+ .tools{gap:8px}
+ .tools .q{flex:1 1 100%;min-width:0}
+ .tools select{flex:1 1 calc(50% - 4px);min-width:0}
+ .tools #reset{flex:1 1 100%}
+ .tools input,.tools select,.box input,.box select,.box textarea,.login input{font-size:16px}
+ .tablewrap{background:none;border:0;overflow:visible}
+ table,tbody,tr,td{display:block;width:100%;min-width:0}
+ thead{display:none}
+ tr{background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:10px;padding:12px 14px}
+ tbody tr:hover{background:var(--card)}
+ td{border:0;padding:5px 0;display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:right}
+ td:empty{display:none}
+ td::before{content:attr(data-label);color:var(--mute);font-weight:600;font-size:12px;text-align:left;flex:none}
+ td.nm{display:block;text-align:left;font-size:16px;padding-bottom:8px;margin-bottom:4px;border-bottom:1px solid var(--line)}
+ td.nm::before{display:none}
+ .nm a,.nm small{max-width:100%}
+ .nt small{max-width:none;text-align:right}
+ td.ac{display:block;padding-top:10px}
+ td.ac::before{display:none}
+ .acts{justify-content:stretch}.acts .btn{flex:1;padding:10px;font-size:14px}
+ select.st{padding:8px 12px;font-size:14px}
+ .modal{align-items:flex-end;padding:0}
+ .box{max-width:none;border-radius:16px 16px 0 0;max-height:94vh;padding:18px 16px}
+ .f{grid-template-columns:1fr}
+ .foot{position:sticky;bottom:-18px;background:#fff;padding:12px 0 4px}
+ .foot .btn{flex:1;padding:12px}
+ .login{margin:6vh 16px;padding:22px}
+ #toast{width:calc(100% - 32px);text-align:center;bottom:16px}
+}
 </style>
 </head>
 <body>
@@ -180,14 +219,14 @@ function render() {
   $("empty").classList.toggle("hide", list.length > 0);
   $("rows").innerHTML = list.map(r => `<tr>
     <td class="nm">${esc(r.name)}${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(host(r.url))} ↗</a>` : ""}${r.contact_email ? `<small>${esc(r.contact_email)}</small>` : ""}</td>
-    <td>${r.category ? `<span class="tag">${esc(r.category)}</span>` : "–"}</td>
-    <td>${esc(r.city) || "–"}</td>
-    <td><span class="tag ${r.website_type}">${r.website_type === "geen" ? "Geen website" : "Slechte website"}</span></td>
-    <td><select class="st" data-id="${r.id}" style="background:var(--b-${r.status});color:var(--c-${r.status})" aria-label="Status">
+    <td data-label="Categorie">${r.category ? `<span class="tag">${esc(r.category)}</span>` : "–"}</td>
+    <td data-label="Stad">${esc(r.city) || "–"}</td>
+    <td data-label="Website"><span class="tag ${r.website_type}">${r.website_type === "geen" ? "Geen website" : "Slechte website"}</span></td>
+    <td data-label="Status"><select class="st" data-id="${r.id}" style="background:var(--b-${r.status});color:var(--c-${r.status})" aria-label="Status">
       ${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === r.status ? "selected" : ""}>${v}</option>`).join("")}</select></td>
-    <td>${nice(r.emailed_at)}</td>
-    <td><small style="color:var(--mute);display:block;max-width:220px">${esc(r.notes)}</small></td>
-    <td><div class="acts"><button class="btn" data-e="${r.id}">Bewerk</button><button class="btn d" data-x="${r.id}">✕</button></div></td></tr>`).join("");
+    <td data-label="Gemaild op">${nice(r.emailed_at)}</td>
+    <td class="nt" data-label="Notitie">${r.notes ? `<small>${esc(r.notes)}</small>` : ""}</td>
+    <td class="ac"><div class="acts"><button class="btn" data-e="${r.id}">Bewerk</button><button class="btn d" data-x="${r.id}">✕</button></div></td></tr>`).join("");
   document.querySelectorAll("select.st").forEach(s => s.onchange = async () => {
     const patch = {status: s.value};
     const r = rows.find(x => x.id === s.dataset.id);
