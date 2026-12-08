@@ -36,6 +36,7 @@ input,select,textarea{border:1px solid var(--line);border-radius:8px;padding:9px
 .deal b{display:block;overflow-wrap:anywhere}.deal .foot{justify-content:space-between;align-items:center;margin-top:8px}
 .av{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#eef0ff;color:var(--acc);font-weight:800;font-size:12px;flex:none}
 .empty{padding:40px;text-align:center;color:var(--mute)}
+.bar{height:6px;border-radius:99px;background:var(--line);margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
 .modal{position:fixed;inset:0;background:#17203388;display:flex;align-items:center;justify-content:center;padding:12px;z-index:20}
 .box{background:#fff;border-radius:14px;width:100%;max-width:560px;max-height:92vh;overflow:auto;padding:22px}.box h2{margin:0 0 12px;font-size:18px}
 .f{display:grid;grid-template-columns:1fr 1fr;gap:12px}.w{grid-column:1/-1}label{display:grid;gap:4px;font-weight:600;font-size:12px;color:var(--mute)}label>*{color:var(--ink)}
@@ -86,7 +87,7 @@ body{background:#fff;font-size:15px}input,select,textarea{font-size:16px}
 header{position:sticky;inset:auto;top:0;width:auto;border:0;border-bottom:1px solid var(--line)}
 header .wrap{flex-direction:row;align-items:center;gap:4px;height:52px;padding:0 12px}
 .logo{margin-right:auto;padding:0;font-size:17px}#who{display:none}#theme{align-self:center;padding:8px}
-#bulk,#out{border:0;padding:8px 6px;font-size:13px;color:var(--mute)}
+#bulk,#out,#exp{border:0;padding:8px 6px;font-size:13px;color:var(--mute)}
 #add{position:fixed;right:14px;bottom:76px;z-index:6;border-radius:99px;padding:12px 18px;box-shadow:0 6px 18px -6px #000a}
 nav{position:fixed;inset:auto 0 0 0;flex-direction:row;gap:0;margin:0;background:#fff;border-top:1px solid var(--line);padding:6px 2px calc(6px + env(safe-area-inset-bottom))}
 nav .btn{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;padding:2px 0;font-size:11px;color:var(--mute)}
@@ -142,6 +143,7 @@ main{margin:0}main.wrap{padding:10px 14px 140px}
     <nav id="nav"><button class="btn" data-v="dash">Dashboard</button><button class="btn" data-v="list">Prospecten</button><button class="btn" data-v="board">Pijplijn</button><button class="btn" data-v="klanten">Klanten</button><button class="btn" data-v="agenda">Agenda</button></nav>
     <button id="theme" type="button" aria-label="Donkere modus" title="Donkere modus"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg></button><div id="who"></div>
     <button class="btn" id="bulk">Links plakken</button>
+    <button class="btn" id="exp">Exporteren</button>
     <button class="btn p" id="add">+ Prospect</button>
     <button class="btn" id="out">Uitloggen</button>
   </div></header>
@@ -176,6 +178,7 @@ const CLIENT = ["geinteresseerd","gesprek","offerte","lopend","afgerond"];
 /* Volgende stap per fase: [actie, binnen hoeveel dagen] */
 const NEXT = {geinteresseerd:["Gesprek inplannen",2], gesprek:["Gesprek voeren en offerte maken",7], offerte:["Offerte opvolgen",5], lopend:["Website opleveren",21], afgerond:[null], niet_geinteresseerd:[null]};
 const TYPES = {slecht:"Slechte website",geen:"Geen website"};
+const REASONS = ["Te duur","Heeft al een website","Geen tijd of interesse","Geen budget op dit moment","Later terugkomen","Geen reactie","Anders"];
 const FOLLOW_DAYS = 7;
 /* Checklist na oplevering: hier items toevoegen of aanpassen */
 const CHECKS = {teksten:"Teksten en foto's ontvangen", domein:"Domeinnaam geregeld", hosting:"Hosting actief", live:"Website live", factuur:"Factuur verstuurd", onderhoud:"Onderhoudscontract voorgesteld"};
@@ -193,6 +196,40 @@ const today = () => new Date().toLocaleDateString("sv-SE");
 const nice = d => new Date(d).toLocaleDateString("nl-BE", {day:"numeric", month:"short"});
 let me = "";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const MEN = () => new RegExp("(^|[\\s(,.;:!?])@(" + [...TEAM, "iedereen"].join("|") + ")(?!\\w)", "gi");
+const rich = s => esc(s).replace(MEN(), (m, pre, n) => `${pre}<span class="men${n.toLowerCase() === (me || "-").toLowerCase() || n.toLowerCase() === "iedereen" ? " me" : ""}">@${n}</span>`);
+/* Keuzelijst bij het typen van @ (chat en notities) */
+const menBox = document.createElement("div");
+menBox.className = "menbox hide"; document.body.append(menBox);
+let menTa = null, menList = [], menAt = 0, menIdx = 0;
+const menHide = () => { menBox.classList.add("hide"); menList = []; };
+const menPaint = () => { menBox.innerHTML = menList.map((n, i) => `<button type="button" class="${i === menIdx ? "on" : ""}" data-n="${esc(n)}">@${esc(n)}</button>`).join(""); };
+function menPick(n) {
+  const t = menTa, v = t.value, before = v.slice(0, menAt) + "@" + n + " ";
+  t.value = before + v.slice(t.selectionStart); t.setSelectionRange(before.length, before.length);
+  menHide(); t.focus(); t.dispatchEvent(new Event("input"));
+}
+menBox.addEventListener("mousedown", e => { const b = e.target.closest("[data-n]"); if (b) { e.preventDefault(); menPick(b.dataset.n); } });
+function attachMentions(ta) {
+  if (!ta || ta._men) return; ta._men = true;
+  ta.addEventListener("input", () => {
+    const c = ta.selectionStart, m = /(^|\s)@(\w*)$/.exec(ta.value.slice(0, c));
+    if (!m) return menHide();
+    menTa = ta; menAt = c - m[2].length - 1;
+    menList = [...TEAM, "iedereen"].filter(n => n !== me && n.toLowerCase().startsWith(m[2].toLowerCase()));
+    if (!menList.length) return menHide();
+    menIdx = 0; menPaint(); menBox.classList.remove("hide");
+    const r = ta.getBoundingClientRect();
+    menBox.style.left = r.left + "px"; menBox.style.top = Math.max(8, r.top - menBox.offsetHeight - 6) + "px";
+  });
+  ta.addEventListener("keydown", e => {
+    if (menTa !== ta || menBox.classList.contains("hide") || !menList.length) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); menIdx = (menIdx + (e.key === "ArrowDown" ? 1 : menList.length - 1)) % menList.length; menPaint(); }
+    else if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); e.stopImmediatePropagation(); menPick(menList[menIdx]); }
+    else if (e.key === "Escape") { e.stopPropagation(); menHide(); }
+  }, true);
+  ta.addEventListener("blur", () => setTimeout(menHide, 150));
+}
 const key = s => String(s || "").normalize("NFD").toLowerCase().replace(/[^a-z0-9]/g, "");
 const canon = s => CATS.find(c => key(c) === key(s)) || ALIAS[key(s)] || null;
 const city = s => { s = s.trim(); return rows.find(r => r.city && key(r.city) === key(s))?.city || s || null; };
@@ -206,6 +243,11 @@ const same = a => a.map(x => [x, x]);
 const numOrNull = id => { const n = parseFloat(String($(id).value).replace(",", ".")); return isNaN(n) ? null : n; };
 const hasCheck = (r, k) => checks.some(c => String(c.prospect_id) === String(r.id) && c.item === k);
 const prog = r => [Object.keys(CHECKS).filter(k => hasCheck(r, k)).length, Object.keys(CHECKS).length];
+const reasonsPanel = () => {
+  const l = rows.filter(r => r.status === "niet_geinteresseerd"), by = {};
+  l.forEach(r => { const k = r.reden_afwijzing || "Geen reden opgegeven"; by[k] = (by[k] || 0) + 1; });
+  return panel("Redenen van afwijzing", Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<div class="item"><b>${esc(k)}</b> <span class="sub">${n} van ${l.length}</span><div class="bar"><i style="width:${Math.round(n / l.length * 100)}%"></i></div></div>`).join(""));
+};
 const pipeValue = () => {
   const line = k => { const l = rows.filter(r => r.status === k), none = l.filter(r => !r.offer_amount).length;
     return `<div class="item"><b>${STATUS[k]}</b> <span class="sub">${l.length} bedrijven${none ? `, ${none} zonder bedrag` : ""}</span><br>${eur(l.reduce((n, r) => n + Number(r.offer_amount || 0), 0))}</div>`; };
@@ -260,7 +302,7 @@ async function log(id, body) {
   if (error) toast("Notitie mislukt: " + error.message); else await load();
   return !error;
 }
-const noteHtml = n => `<b>${esc(n.author)}</b> <span class="sub">${nice(n.created_at)}</span><br>${esc(n.body)}`;
+const noteHtml = n => `<b>${esc(n.author)}</b> <span class="sub">${nice(n.created_at)}</span><br>${rich(n.body)}`;
 function showNotes() {
   if ($("notes")) $("notes").innerHTML = notes.filter(n => String(n.prospect_id) === openId).map(n => `<div class="item">${noteHtml(n)}</div>`).join("") || `<div class="sub">Nog geen notities.</div>`;
 }
@@ -347,7 +389,7 @@ function renderViews() {
     <div class="grid">${TEAM.map(p => { const mine = open_.filter(r => r.assignee === p); return panel(`${p}: ${mine.length} prospecten`, mine.filter(r => r.next_action).slice(0,5).map(card).join("")); }).join("")}</div>
     <div class="grid">${panel("Wie deed wat", TEAM.map(p => `<div class="item">${av(p)} <b>${p}</b><br><span class="sub">${rows.filter(r => r.created_by === p).length} websites toegevoegd, ${rows.filter(r => r.emailed_by === p).length} mails gestuurd</span></div>`).join(""))}
     ${panel("Verstuurde mails", rows.filter(r => r.emailed_at).sort((a,b) => b.emailed_at.localeCompare(a.emailed_at)).slice(0,10).map(r => `<button class="item" data-e="${esc(r.id)}"><b>${esc(r.name)}</b><br><span class="sub">${esc(r.emailed_by || "Onbekend")}, ${nice(r.emailed_at)}</span></button>`).join(""))}
-    ${pipeValue()}</div>
+    ${pipeValue()}${reasonsPanel()}</div>
     ${panel("Alle activiteit", `<select id="fact" aria-label="Activiteit van">${opts(same(TEAM), who_, "Iedereen")}</select><div style="max-height:420px;overflow:auto">${acts.filter(a => !who_ || a.actor === who_).map(a => `<button class="item" data-e="${esc(a.prospect_id)}"><b>${esc(a.actor)}</b> ${a.action === "plaatste een notitie bij" ? "plaatste een notitie bij " + esc(a.prospect_name) : esc(a.prospect_name) + ": " + esc(a.action)}<br><span class="sub">${new Date(a.created_at).toLocaleString("nl-BE", {day:"numeric", month:"short", hour:"2-digit", minute:"2-digit"})}</span></button>`).join("")}</div>`)}`;
   for (const [el, keys] of [["v-board",SALES],["v-klanten",CLIENT]]) $(el).innerHTML = keys.map(k => [k, STATUS[k]]).map(([k,v]) => `<div class="col s-${k}" data-col="${k}"><h3>${v}<span>${count(k)}</span></h3><div class="drop">${rows.filter(r => r.status === k).map(r => `<button class="deal" draggable="true" data-e="${esc(r.id)}"><b>${esc(r.name)}</b><span class="sub">${esc([r.category, r.city, r.offer_amount ? eur(r.offer_amount) : "", r.status === "lopend" ? prog(r).join("/") + " klaar" : ""].filter(Boolean).join(", "))}</span><span class="foot"><span class="sub ${r.due && r.due <= today() ? "late" : ""}">${esc([r.next_action, r.due && nice(r.due)].filter(Boolean).join(", "))}</span>${av(r.assignee)}</span></button>`).join("")}</div></div>`).join("");
 }
@@ -378,7 +420,7 @@ function render() {
     <div><select data-s="${esc(r.id)}" aria-label="Status">${opts(Object.entries(STATUS), r.status)}</select>
       ${r.emailed_at ? `<div class="sub ${late(r) ? "late" : ""}">Gemaild ${days(r.emailed_at) < 1 ? "vandaag" : days(r.emailed_at) + " d. geleden"}${r.emailed_by ? " door " + esc(r.emailed_by) : ""}${late(r) ? ", opvolgen" : ""}</div>` : ""}</div>
     <div class="acts">${r.status === "nieuw" ? `<button class="btn p" data-mail="first" data-mid="${esc(r.id)}">Eerste mail</button>` : r.status === "gemaild" ? `<button class="btn ${late(r) ? "p" : ""}" data-mail="follow" data-mid="${esc(r.id)}">Opvolgmail</button>` : ""}<button class="btn" data-e="${esc(r.id)}">Bewerk</button></div>
-    ${r.next_action ? `<div class="note">Volgende stap: ${esc(r.next_action)}${r.due ? ", " + nice(r.due) : ""}</div>` : ""}</article>`).join("") ||
+    ${r.next_action ? `<div class="note">Volgende stap: ${esc(r.next_action)}${r.due ? ", " + nice(r.due) : ""}</div>` : ""}${r.status === "niet_geinteresseerd" && r.reden_afwijzing ? `<div class="note">Reden: ${esc(r.reden_afwijzing)}</div>` : ""}</article>`).join("") ||
     `<div class="empty">Geen prospecten gevonden. Wis de filters of voeg er een toe.</div>`;
 }
 const find = id => rows.find(r => String(r.id) === id);
@@ -386,17 +428,24 @@ $("tabs").onclick = e => { const b = e.target.closest("[data-t]"); if (b) { tab 
 document.querySelector("main").onclick = e => { const el = e.target.closest("[data-e]"); if (el && find(el.dataset.e)) form(find(el.dataset.e)); };
 $("v-dash").onchange = e => { if (e.target.id === "fact") { who_ = e.target.value; render(); } };
 $("nav").onclick = e => { if (e.target.dataset.v) { view = e.target.dataset.v; render(); } };
+function reasonForm(r) {
+  if (!r) return;
+  open("Waarom niet geïnteresseerd?", `<div class="w sub">${esc(r.name)}: kies de belangrijkste reden. Zo zie je later patronen.</div><label class="w">Reden<select id="rs_reden">${opts(same(REASONS), r.reden_afwijzing, "Kies een reden")}</select></label>`, "Opslaan");
+  $("c").textContent = "Overslaan";
+  $("s").onclick = async () => { const v = $("rs_reden").value || null; if (await save({reden_afwijzing:v}, r.id)) { close(); toast("Reden opgeslagen"); } };
+}
 async function setStatus(id, status) {
   const r = find(id); if (!r || r.status === status) return;
-  const before = {status:r.status, emailed_at:r.emailed_at, next_action:r.next_action, due:r.due};
+  const before = {status:r.status, emailed_at:r.emailed_at, next_action:r.next_action, due:r.due, reden_afwijzing:r.reden_afwijzing};
   const patch = {status, emailed_at: status === "nieuw" ? null : r.emailed_at || new Date().toISOString()};
   if (NEXT[status]) {
     const [action, d] = NEXT[status];
     patch.next_action = action;
     patch.due = action ? new Date(Date.now() + d * 864e5).toLocaleDateString("sv-SE") : null;
   }
+  if (status !== "niet_geinteresseerd" && r.reden_afwijzing) patch.reden_afwijzing = null;
   Object.assign(r, patch); render();
-  if (await save({...patch}, r.id)) { toast("Verplaatst naar " + STATUS[status]); }
+  if (await save({...patch}, r.id)) { toast("Verplaatst naar " + STATUS[status]); if (status === "niet_geinteresseerd") reasonForm(find(id)); }
   else { Object.assign(r, before); render(); }
 }
 $("rows").onchange = e => { if (e.target.dataset.s) setStatus(e.target.dataset.s, e.target.value); };
@@ -429,6 +478,7 @@ function form(item) {
     <label>Status<select id="f_status">${opts(Object.entries(STATUS), r.status)}</select></label>
     <label>Wie volgt op?<select id="f_who">${opts(same(TEAM), r.assignee, "Niemand")}</select></label>
     <label>Tegen wanneer<input id="f_due" type="date" value="${esc(r.due)}"></label>
+    <label class="w ${r.status === "niet_geinteresseerd" ? "" : "hide"}" id="f_reden_w">Reden van afwijzing<select id="f_reden">${opts(same(REASONS), r.reden_afwijzing, "Geen reden opgegeven")}</select></label>
     <label class="w">Volgende stap<input id="f_next" value="${esc(r.next_action)}" placeholder="bv. Bellen over offerte"></label>
     <label>Offertebedrag in euro<input id="f_offer" inputmode="decimal" value="${esc(r.offer_amount)}" placeholder="bv. 1200"></label>
     <label>Levertijd in weken<input id="f_weeks" inputmode="numeric" value="${esc(r.offer_weeks)}"></label>
@@ -439,6 +489,7 @@ function form(item) {
     "Opslaan", item ? `<button class="btn d" id="x">Verwijderen</button>` : "");
   openId = item ? String(item.id) : null; showNotes();
   if (item) $("n").onclick = async () => { const t = $("f_note").value.trim(); if (t && await log(item.id, t)) $("f_note").value = ""; };
+  $("f_status").onchange = () => $("f_reden_w").classList.toggle("hide", $("f_status").value !== "niet_geinteresseerd");
   $("f_url").onchange = () => {
     const u = fixUrl($("f_url").value);
     $("f_type").value = u ? "slecht" : "geen";
@@ -455,7 +506,7 @@ function form(item) {
     if (!name) return toast("Vul een bedrijfsnaam in");
     const dup = rows.find(x => x.id !== item?.id && (key(x.name) === key(name) || (url && x.url && host(x.url) === host(url))));
     if (dup && !confirm(`Dit lijkt al te bestaan als "${dup.name}". Toch opslaan?`)) return;
-    const patch = {name, url, status, category:v("f_cat"), city:city($("f_city").value), website_type:$("f_type").value,
+    const patch = {name, url, status, reden_afwijzing: status === "niet_geinteresseerd" ? v("f_reden") : null, category:v("f_cat"), city:city($("f_city").value), website_type:$("f_type").value,
       contact_email:v("f_mail"), assignee:v("f_who"), due:v("f_due"), next_action:v("f_next"), notes:v("f_notes"), offer_amount:numOrNull("f_offer"), offer_weeks:(n => n === null ? null : Math.round(n))(numOrNull("f_weeks")), emailed_at: status === "nieuw" ? null : item?.emailed_at || new Date().toISOString()};
     if (await save(patch, item?.id)) { close(); toast("Opgeslagen"); }
   };
@@ -569,6 +620,7 @@ const baseForm = form;
 form = item => {
   baseForm(item);
   if (!item) return;
+  attachMentions($("f_note"));
   const row = document.createElement("div");
   row.className = "w mailrow";
   row.innerHTML = `<button class="btn" data-x="first">Eerste mail</button><button class="btn" data-x="follow">Opvolgmail</button><button class="btn p" data-x="offer">Offerte sturen</button><button class="btn" data-x="chat">Delen in chat</button>`;
@@ -738,7 +790,7 @@ sec.onchange = async e => {
   await finSave("facturen", {status, paid_at: status === "betaald" ? today() : null}, id);
 };
 
-window.FIN = {form: invoiceForm, get invoices() { return invoices; }};
+window.FIN = {form: invoiceForm, get invoices() { return invoices; }, get services() { return services; }};
 
 /* ---------- Koppelen aan je bestaande code ---------- */
 const baseLoad = load;
@@ -925,7 +977,7 @@ const CX_EMOJI = ["👍", "😂", "❤️", "🎉", "🙏", "👀", "🔥", "✅
 const CX_DEF = {layout: "bubbels", color: "#4f46e5", size: "m", bg: "dots", sound: true, desktop: false, enter: true, time: true, avatars: true, muted: []};
 const BASE_TITLE = document.title;
 const GRP_ICONS = ["💬", "💼", "🧾", "📣", "🎨", "🛠️", "📅", "⭐", "🚀", "🎯"];
-let groups = [], cfg = {...CX_DEF}, cfgFor, conv = "main", inConv = false, cxSearch = "", stick = true,
+let groups = [], reactions = [], replyTo = null, pinOpen = false, popAct = null, notesNotified = null, cfg = {...CX_DEF}, cfgFor, conv = "main", inConv = false, cxSearch = "", stick = true,
     wasChat = false, divKey = null, divSeen = null, notified = null, popT, popKey = "main", attachSig = "";
 
 /* ---------- Stijl ---------- */
@@ -981,7 +1033,38 @@ cxStyle.textContent = `
 .cxemo button{border:0;background:none;font-size:20px;cursor:pointer;border-radius:8px;padding:4px}.cxemo button:hover{background:var(--bg)}
 .cxsw{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.cxsw .sw{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);padding:0;cursor:pointer;background:var(--s)}.cxsw .sw.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--acc)}
 .cxsw input[type=color]{padding:0;width:34px;height:30px}
-.cxpop{position:fixed;top:16px;right:16px;z-index:40;max-width:340px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:12px;padding:12px 14px;box-shadow:0 12px 30px -10px #17203366;cursor:pointer;text-align:left;animation:cxin .25s}
+.cxpop{position:fixed;top:16px;r.cxact{position:absolute;top:-16px;left:0;display:flex;ight:16px;z-index:40;max-width:340px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:12px;padding:12px 14px;box-shadow:0 12px 30px -10px #17203366;cursor:pointer;text-align:left;animation:cxin .25s}
+gap:1px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:2px;opacity:0;pointer-events:none;box-shadow:0 4px 12px -6px #17203366;z-index:2}
+.mine .cxact{left:auto;right:0}
+.cxmsg:hover .cxact,.cxmsg:focus-within .cxact{opacity:1;pointer-events:auto}
+.cxact button{border:0;background:none;cursor:pointer;padding:2px 6px;border-radius:7px;font-size:14px;color:var(--ink);line-height:1.3}.cxact button:hover{background:var(--bg)}
+@media(hover:none){.cxact{opacity:.75;pointer-events:auto;top:-12px}}
+.cxre{display:flex;gap:4px;flex-wrap:wrap}.mine .cxre{justify-content:flex-end}
+.cxrc{border:1px solid var(--line);background:#fff;border-radius:99px;padding:1px 8px;font-size:12px;cursor:pointer;color:var(--ink)}.cxrc.me{border-color:var(--acc);background:#eef0ff}
+.cxq{font-size:.85em;border-left:3px solid currentColor;padding:2px 8px;margin-bottom:6px;border-radius:4px;background:#0000000d;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.85}
+.pinned .cxt{box-shadow:0 0 0 2px #f59e0b66}
+.cxmsg.flash{animation:cxfl 1.7s;border-radius:10px}@keyframes cxfl{from{background:#fde68a99}}
+.cxpb{border-bottom:1px solid var(--line);background:#fffbeb;padding:4px 14px}
+.cxpr{display:flex;gap:8px;align-items:center;padding:3px 0;font-size:13px}
+.cxpt{flex:1;min-width:0;text-align:left;background:none;border:0;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.cxx{border:0;background:none;color:var(--mute);cursor:pointer;font-size:18px;line-height:1;padding:0 4px}
+.cxrep{display:flex;align-items:center;gap:8px;padding:6px 10px;border-left:3px solid var(--acc);background:var(--bg);border-radius:8px;font-size:13px}
+.cxrt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cxrp{position:fixed;z-index:50;display:flex;gap:2px;background:#fff;border:1px solid var(--line);border-radius:99px;padding:4px 6px;box-shadow:0 12px 30px -10px #17203366}
+.cxrp button{border:0;background:none;font-size:20px;cursor:pointer;border-radius:50%;padding:2px 4px}.cxrp button:hover{background:var(--bg)}
+.men{font-weight:700;color:var(--acc);background:#eef0ff;border-radius:5px;padding:0 3px}.men.me{background:#fde68a;color:#92400e}
+.mine .cxt .men{background:#ffffff33;color:inherit}
+.menbox{position:fixed;z-index:60;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 30px -10px #17203366;padding:4px;display:grid;min-width:150px}
+.menbox button{border:0;background:none;text-align:left;padding:7px 10px;border-radius:7px;cursor:pointer;font-weight:600;color:var(--ink)}.menbox button.on,.menbox button:hover{background:#eef0ff}
+.bdg.bmen{background:#ea580c}
+.bell{background:none;border:0;padding:6px;cursor:pointer;color:var(--mute);align-self:flex-start;line-height:0;border-radius:8px;position:relative}
+.bell .bdg{position:absolute;top:-2px;right:-6px;margin:0;line-height:16px;font-size:10px;min-width:16px}
+:root[data-theme="dark"] :is(.cxact,.cxrc,.cxrp,.menbox){background:#181c25}
+:root[data-theme="dark"] :is(.cxrc.me,.men,.menbox button.on){background:#252a45}
+:root[data-theme="dark"] .men.me{background:#4a3a12;color:#fcd34d}
+:root[data-theme="dark"] .cxpb{background:#2a2616}
+:root[data-theme="dark"] .cxrep{background:#222735}
+@media(max-width:800px){.bell{align-self:center;padding:8px}#exp{display:none}}
 @keyframes cxin{from{transform:translateY(-10px);opacity:0}}
 @keyframes cxpulse{50%{transform:scale(1.25)}}
 nav [data-v="chat"] .bdg{animation:cxpulse 1.2s 2}
@@ -1017,12 +1100,12 @@ const isDm = k => k.startsWith("dm:"), isGrp = k => k.startsWith("g:");
 const grpOf = k => groups.find(g => "g:" + g.id === k);
 const convName = k => k === "main" ? "Algemeen" : isGrp(k) ? (grpOf(k)?.naam || "Groep") : k.slice(3);
 const inKey = k => messages.filter(m => keyOf(m) === k);
-const cxLink = s => String(s || "").split(/(https?:\/\/\S+)/g).map((p, i) => i % 2 ? `<a href="${esc(p)}" target="_blank" rel="noopener">${esc(p)}</a>` : esc(p)).join("");
+const cxLink = s => String(s || "").split(/(https?:\/\/\S+)/g).map((p, i) => i % 2 ? `<a href="${esc(p)}" target="_blank" rel="noopener">${esc(p)}</a>` : rich(p)).join("");
 
 const cfgKey = () => "chat_cfg_" + (user?.id || "");
 function loadCfg() {
   const id = user?.id || ""; if (cfgFor === id) return;
-  cfgFor = id; notified = null; divKey = null;
+  cfgFor = id; notified = null; notesNotified = null; replyTo = null; divKey = null;
   try { cfg = {...CX_DEF, ...JSON.parse(localStorage.getItem(cfgKey()) || "{}")}; } catch { cfg = {...CX_DEF}; }
   if (!Array.isArray(cfg.muted)) cfg.muted = [];
 }
@@ -1044,7 +1127,16 @@ function unread(k) {
   return all.filter(m => m.author !== myName() && new Date(m.created_at).getTime() > t).length;
 }
 const convKeys = () => ["main", ...groups.map(g => "g:" + g.id), ...(canDm() ? others().map(p => "dm:" + p) : [])];
-const totalUnread = () => convKeys().filter(k => !cfg.muted.includes(k)).reduce((n, k) => n + unread(k), 0);
+/* @vermeldingen: een bericht of notitie met @jouwnaam (of @iedereen) */
+const menRe = () => new RegExp("(^|[\\s(,.;:!?])@(" + myName() + "|iedereen)(?!\\w)", "i");
+const mentionsMe = m => canDm() && m.author !== myName() && menRe().test(m.body || "");
+function unreadMen(k) {
+  unread(k);
+  const seen = getSeen(k), t = seen ? new Date(seen).getTime() : 0;
+  return inKey(k).filter(m => mentionsMe(m) && new Date(m.created_at).getTime() > t).length;
+}
+/* Gedempte gesprekken tellen niet mee, behalve als iemand jou noemt */
+const totalUnread = () => convKeys().reduce((n, k) => n + (cfg.muted.includes(k) ? unreadMen(k) : unread(k)), 0);
 
 /* ---------- Opbouw (eenmalig) ---------- */
 chatSec.innerHTML = `<div class="cx" id="cx">
@@ -1058,10 +1150,12 @@ chatSec.innerHTML = `<div class="cx" id="cx">
       <button class="btn hide" id="cxgrp" type="button" aria-label="Groep beheren" title="Groep beheren">👥<span class="cxlbl"> Groep</span></button>
       <button class="btn" id="cxset" type="button" aria-label="Chatinstellingen" title="Chatinstellingen">⚙<span class="cxlbl"> Instellingen</span></button>
     </div>
+    <div class="cxpb hide" id="cxpb"></div>
     <div class="cxl" id="cxl" aria-live="polite"></div>
     <div class="cxcmp">
       <div class="cxemo hide" id="cxemo">${CX_EMOJI.map(e => `<button type="button" data-em="${e}">${e}</button>`).join("")}</div>
       <select id="cattach" class="hide" aria-label="Koppel aan een bedrijf of factuur"></select>
+      <div class="cxrep hide" id="cxrep"></div>
       <div class="cxin">
         <button class="btn" id="cxemb" type="button" aria-label="Emoji">😊</button>
         <button class="btn" id="cxatb" type="button" aria-label="Koppel een bedrijf of factuur" title="Koppel een bedrijf of factuur">📎</button>
@@ -1073,15 +1167,15 @@ chatSec.innerHTML = `<div class="cx" id="cx">
 const popEl = document.createElement("button");
 popEl.id = "cxpop"; popEl.className = "cxpop hide"; popEl.type = "button";
 document.body.append(popEl);
-popEl.onclick = () => { popEl.classList.add("hide"); goConv(popKey); };
+popEl.onclick = () => { popEl.classList.add("hide"); popAct && popAct(); };
 
 /* ---------- Tekenen ---------- */
 function renderSide() {
   const row = (k, name, icon) => {
-    const ms = inKey(k), last = ms[ms.length - 1], u = unread(k), muted = cfg.muted.includes(k);
+    const ms = inKey(k), last = ms[ms.length - 1], u = unread(k), men = unreadMen(k), muted = cfg.muted.includes(k);
     const who = last ? (last.author === myName() ? "Jij: " : !isDm(k) ? last.author + ": " : "") : "";
     return `<button class="cxc ${conv === k ? "on" : ""}" data-k="${esc(k)}">${icon}<span class="cxm"><b>${esc(name)}</b><span class="sub">${esc(last ? who + preview(last) : "Nog geen berichten")}</span></span>
-      <span class="cxr">${last ? `<span class="sub">${short(last.created_at)}</span>` : ""}${muted ? `<span class="sub" title="Gedempt">🔕</span>` : ""}${u ? `<span class="bdg">${u > 99 ? "99+" : u}</span>` : ""}</span></button>`;
+      <span class="cxr">${last ? `<span class="sub">${short(last.created_at)}</span>` : ""}${muted ? `<span class="sub" title="Gedempt">🔕</span>` : ""}${u ? `<span class="bdg ${men ? "bmen" : ""}">${men ? "@" : ""}${u > 99 ? "99+" : u}</span>` : ""}</span></button>`;
   };
   $("cxs").innerHTML = `<div class="cxh">Hoofdchat</div>` + row("main", "Algemeen", `<span class="cxav cxhash">#</span>`) +
     `<div class="cxh">Groepen<button class="cxplus" id="cxnew" type="button" aria-label="Nieuwe groep" title="Nieuwe groep">+</button></div>` +
@@ -1100,11 +1194,69 @@ function renderHead() {
   $("cxmute").setAttribute("aria-label", $("cxmute").title);
   $("cin").placeholder = dm ? `Privébericht aan ${n}…` : g ? `Bericht in ${n}…` : "Bericht aan iedereen…";
 }
+const QUICK = ["👍", "❤️", "😂", "🎉", "👀", "✅", "🙏", "🔥"];
+const rpEl = document.createElement("div");
+rpEl.className = "cxrp hide"; rpEl.innerHTML = QUICK.map(e => `<button type="button" data-ex="${e}">${e}</button>`).join("");
+document.body.append(rpEl);
+let rpId = null;
+rpEl.onclick = e => { const b = e.target.closest("[data-ex]"); if (!b) return; rpEl.classList.add("hide"); toggleReact(rpId, b.dataset.ex); };
+document.addEventListener("click", e => { if (!e.target.closest("[data-rx],.cxrp")) rpEl.classList.add("hide"); });
+function showRp(btn, id) {
+  rpId = id; const r = btn.getBoundingClientRect();
+  rpEl.classList.remove("hide");
+  rpEl.style.top = Math.max(8, r.top - 48) + "px";
+  rpEl.style.left = Math.max(8, Math.min(innerWidth - rpEl.offsetWidth - 8, r.left - 60)) + "px";
+}
+async function toggleReact(id, emoji) {
+  const mine = reactions.find(r => String(r.bericht_id) === String(id) && r.emoji === emoji && r.author === myName());
+  const q = sb.from("berichten_reacties");
+  const {error} = mine ? await q.delete().eq("id", mine.id) : await q.insert({bericht_id: id, emoji, author: myName()});
+  if (error) return toast("Reactie mislukt: " + error.message);
+  await load();
+}
+async function togglePin(id) {
+  const m = messages.find(x => String(x.id) === String(id)); if (!m) return;
+  const {error} = await sb.rpc("pin_bericht", {p_id: m.id, p_pin: !m.vastgepind});
+  if (error) return toast("Vastpinnen mislukt: " + error.message);
+  await load();
+}
+function jumpTo(id) {
+  const el = $("cxl").querySelector(`[data-mid="${String(id).replace(/"/g, "")}"]`);
+  if (!el) return toast("Dit bericht staat niet in de geladen berichten");
+  el.scrollIntoView({block: "center", behavior: "smooth"});
+  el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1700);
+}
+function reactHtml(m) {
+  const rs = reactions.filter(r => String(r.bericht_id) === String(m.id)); if (!rs.length) return "";
+  const by = {}; rs.forEach(r => (by[r.emoji] ||= []).push(r.author));
+  return `<div class="cxre">${Object.entries(by).map(([e, a]) => `<button type="button" class="cxrc ${a.includes(myName()) ? "me" : ""}" data-re="${esc(e)}" data-rm="${esc(m.id)}" title="${esc(a.join(", "))}">${e} ${a.length}</button>`).join("")}</div>`;
+}
+function quoteHtml(m) {
+  if (!m.antwoord_op) return "";
+  const o = messages.find(x => String(x.id) === String(m.antwoord_op));
+  return `<div class="cxq" ${o ? `data-jump="${esc(o.id)}"` : ""}>↩ ${o ? `<b>${esc(o.author)}</b> ${esc(preview(o)) || "bijlage"}` : "Origineel bericht niet meer beschikbaar"}</div>`;
+}
+function renderPins() {
+  const el = $("cxpb"), ps = inKey(conv).filter(m => m.vastgepind);
+  el.classList.toggle("hide", !ps.length);
+  if (!ps.length) { pinOpen = false; el.innerHTML = ""; return; }
+  const last = ps[ps.length - 1], line = m => `${esc(m.author)}</b> ${esc(preview(m)) || "bijlage"}`;
+  el.innerHTML = `<div class="cxpr"><span>📌</span><button type="button" class="cxpt" data-jump="${esc(last.id)}"><b>${line(last)}</button>${ps.length > 1 ? `<button type="button" class="btn" id="cxpall">${pinOpen ? "Verberg" : "Alle " + ps.length}</button>` : ""}</div>` +
+    (pinOpen ? ps.slice().reverse().map(m => `<div class="cxpr"><button type="button" class="cxpt" data-jump="${esc(m.id)}"><b>${line(m)}</button><button type="button" class="cxx" data-pn="${esc(m.id)}" aria-label="Losmaken" title="Losmaken">×</button></div>`).join("") : "");
+}
+function renderReply() {
+  const el = $("cxrep");
+  if (!replyTo || keyOf(replyTo) !== conv) { replyTo = null; el.classList.add("hide"); return; }
+  el.classList.remove("hide");
+  el.innerHTML = `<span class="cxrt">↩ Antwoord aan <b>${esc(replyTo.author)}</b>: ${esc(preview(replyTo)) || "bijlage"}</span><button type="button" class="cxx" id="cxrepx" aria-label="Annuleer antwoord">×</button>`;
+}
 function msgHtml(m, prev) {
   const mine = m.author === myName();
-  const grp = !!prev && prev.author === m.author && new Date(m.created_at) - new Date(prev.created_at) < 3e5;
+  const grp = !!prev && prev.author === m.author && new Date(m.created_at) - new Date(prev.created_at) < 3e5 && !m.antwoord_op;
   const showAv = cfg.avatars && (!mine || cfg.layout === "lijst");
-  return `<div class="cxmsg ${mine ? "mine" : ""} ${grp ? "grp" : ""}">${showAv ? `<span class="cxav sm ${grp ? "sp" : ""}">${esc((m.author || "?")[0])}</span>` : ""}<div class="cxb">${grp ? "" : `<div class="cxn"><b>${esc(m.author)}</b>${cfg.time ? `<span class="sub">${hm(m.created_at)}</span>` : ""}</div>`}<div class="cxt" title="${esc(new Date(m.created_at).toLocaleString("nl-BE"))}">${cxLink(m.body)}${cxChip(m)}</div>${mine ? `<button class="cxdel" data-md="${esc(m.id)}" aria-label="Verwijder bericht">×</button>` : ""}</div></div>`;
+  const id = esc(m.id), pinTxt = m.vastgepind ? "Losmaken" : "Vastpinnen";
+  const pin = m.vastgepind ? `<span class="sub" title="Vastgepind door ${esc(m.vastgepind_door || "")}">📌</span>` : "";
+  return `<div class="cxmsg ${mine ? "mine" : ""} ${grp ? "grp" : ""} ${m.vastgepind ? "pinned" : ""}" data-mid="${id}">${showAv ? `<span class="cxav sm ${grp ? "sp" : ""}">${esc((m.author || "?")[0])}</span>` : ""}<div class="cxb">${grp ? "" : `<div class="cxn"><b>${esc(m.author)}</b>${cfg.time ? `<span class="sub">${hm(m.created_at)}</span>` : ""}${pin}</div>`}<div class="cxt" title="${esc(new Date(m.created_at).toLocaleString("nl-BE"))}">${quoteHtml(m)}${cxLink(m.body)}${cxChip(m)}</div>${reactHtml(m)}<div class="cxact"><button type="button" data-rx="${id}" title="Reageren" aria-label="Reageren">😊</button><button type="button" data-rp="${id}" title="Antwoorden" aria-label="Antwoorden">↩</button><button type="button" data-pn="${id}" title="${pinTxt}" aria-label="${pinTxt}">📌</button>${mine ? `<button type="button" data-md="${id}" title="Verwijderen" aria-label="Verwijder bericht">×</button>` : ""}</div></div></div>`;
 }
 const cxChip = m => {
   if (m.prospect_id) return pn(m.prospect_id) ? `<button class="cxchip" data-cp="${esc(m.prospect_id)}">🏢 ${esc(pn(m.prospect_id))}</button>` : "";
@@ -1117,7 +1269,7 @@ const cxChip = m => {
 function renderList() {
   const q = cxSearch.toLowerCase(), l = $("cxl");
   const ms = inKey(conv).filter(m => !q || String(m.body || "").toLowerCase().includes(q));
-  const near = l.dataset.k !== conv || stick || l.scrollHeight - l.scrollTop - l.clientHeight < 100;
+  const near = l.dataset.cv !== conv || stick || l.scrollHeight - l.scrollTop - l.clientHeight < 100;
   if (!ms.length) l.innerHTML = `<div class="empty">${q ? "Niets gevonden." : conv === "main" ? "Nog geen berichten. Zeg hallo of deel een bedrijf of factuur." : isGrp(conv) ? "Nog geen berichten in " + esc(convName(conv)) + ". Alleen de leden van de groep zien dit." : "Nog geen privéberichten met " + esc(convName(conv)) + ". Alleen jullie twee zien deze chat."}</div>`;
   else {
     let out = "", prev = null, shown = false;
@@ -1130,7 +1282,7 @@ function renderList() {
     l.innerHTML = out;
   }
   if (near) l.scrollTop = l.scrollHeight;
-  l.dataset.k = conv; stick = false;
+  l.dataset.cv = conv; stick = false;
 }
 function renderChat() {
   loadCfg();
@@ -1144,7 +1296,7 @@ function renderChat() {
   cx.classList.toggle("in", inConv); cx.classList.toggle("dm", isDm(conv));
   const col = /^#[0-9a-f]{6}$/i.test(cfg.color) ? cfg.color : CX_DEF.color;
   cx.style.setProperty("--cx-me", col); cx.style.setProperty("--cx-on", ink(col));
-  renderSide(); renderHead(); renderList();
+  renderSide(); renderHead(); renderPins(); renderList(); renderReply();
   const sig = rows.length + "|" + (window.FIN?.invoices || []).length;
   if (sig !== attachSig) {
     attachSig = sig; const sel = $("cattach"), cur = sel.value;
@@ -1163,10 +1315,13 @@ function beep() {
     o.start(); o.stop(a.currentTime + .35);
   } catch {}
 }
-function pop(m) {
-  popKey = keyOf(m);
-  popEl.innerHTML = `<b>${esc(m.author)}${m.groep_id ? " · " + esc(convName(popKey)) : m.ontvanger ? " · privé" : ""}</b><br><span class="sub">${esc(preview(m))}</span>`;
+function popShow(html, act) {
+  popAct = act; popEl.innerHTML = html;
   popEl.classList.remove("hide"); clearTimeout(popT); popT = setTimeout(() => popEl.classList.add("hide"), 7000);
+}
+function pop(m) {
+  const k = keyOf(m);
+  popShow(`<b>${esc(m.author)}${m.groep_id ? " · " + esc(convName(k)) : m.ontvanger ? " · privé" : ""}${mentionsMe(m) ? " · noemde je" : ""}</b><br><span class="sub">${esc(preview(m))}</span>`, () => goConv(k));
 }
 function notify() {
   const inc = messages.filter(m => m.author !== myName() && (!m.ontvanger || m.ontvanger === myName()));
@@ -1174,7 +1329,7 @@ function notify() {
   if (notified === null) { notified = latest; return; }
   const fresh = inc.filter(m => new Date(m.created_at).getTime() > notified);
   notified = Math.max(notified, latest);
-  const loud = fresh.filter(m => { const k = keyOf(m); return !cfg.muted.includes(k) && !(view === "chat" && conv === k && !document.hidden); });
+  const loud = fresh.filter(m => { const k = keyOf(m); return (!cfg.muted.includes(k) || mentionsMe(m)) && !(view === "chat" && conv === k && !document.hidden); });
   if (!loud.length) return;
   const m = loud[loud.length - 1];
   pop(m);
@@ -1184,8 +1339,56 @@ function notify() {
     n.onclick = () => { window.focus(); goConv(keyOf(m)); n.close(); };
   }
 }
+/* ---------- Vermeldingen: notities, belletje en overzicht ---------- */
+const notesMen = () => canDm() ? notes.filter(n => n.author !== myName() && menRe().test(n.body || "")) : [];
+function notifyNotes() {
+  const nm = notesMen(), latest = nm.length ? Math.max(...nm.map(n => new Date(n.created_at).getTime())) : 0;
+  if (notesNotified === null) { notesNotified = latest; return; }
+  const fresh = nm.filter(n => new Date(n.created_at).getTime() > notesNotified);
+  notesNotified = Math.max(notesNotified, latest);
+  if (!fresh.length) return;
+  const n = fresh.reduce((x, y) => new Date(y.created_at) > new Date(x.created_at) ? y : x);
+  popShow(`<b>${esc(n.author)}</b> noemde je in een notitie<br><span class="sub">${esc(pn(n.prospect_id))}: ${esc(String(n.body).slice(0, 80))}</span>`, () => { const r = find(String(n.prospect_id)); if (r) form(r); });
+  if (cfg.sound) beep();
+}
+const mentSeenKey = () => "ment_seen_" + (user?.id || "");
+const getMentSeen = () => { try { return localStorage.getItem(mentSeenKey()); } catch { return null; } };
+function mentionItems() {
+  if (!canDm()) return [];
+  const a = messages.filter(mentionsMe).map(m => { const k = keyOf(m); return {t: m.created_at, kind: "c", k, who: m.author, where: k === "main" ? "de hoofdchat" : isGrp(k) ? "groep " + convName(k) : "een privéchat", text: preview(m)}; });
+  const b = notesMen().map(n => ({t: n.created_at, kind: "n", pid: n.prospect_id, who: n.author, where: pn(n.prospect_id) || "een prospect", text: String(n.body).slice(0, 90)}));
+  return [...a, ...b].sort((x, y) => new Date(y.t) - new Date(x.t)).slice(0, 40);
+}
+const bell = document.createElement("button");
+bell.id = "bell"; bell.type = "button"; bell.className = "bell"; bell.title = "Vermeldingen"; bell.setAttribute("aria-label", "Vermeldingen");
+bell.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg><span class="bdg hide" id="bellc"></span>`;
+$("theme").before(bell);
+function updateBell() {
+  const items = mentionItems(); let seen = getMentSeen();
+  if (!seen) { seen = items.length ? items[0].t : new Date().toISOString(); try { localStorage.setItem(mentSeenKey(), seen); } catch {} }
+  const n = items.filter(x => new Date(x.t) > new Date(seen)).length;
+  $("bellc").textContent = n > 99 ? "99+" : n; $("bellc").classList.toggle("hide", !n);
+}
+function markMen() {
+  const it = mentionItems();
+  if (it.length) { try { localStorage.setItem(mentSeenKey(), it[0].t); } catch {} }
+  updateBell();
+}
+function mentionsForm() {
+  const items = mentionItems(), seen = getMentSeen(), isNew = x => !seen || new Date(x.t) > new Date(seen);
+  open("Vermeldingen", items.length
+    ? items.map((x, i) => `<button type="button" class="item w" data-mi="${i}"><b>${esc(x.who)}</b> noemde je in ${esc(x.where)}${isNew(x) ? ` <span class="bdg">nieuw</span>` : ""}<br><span class="sub">${esc(x.text)} · ${short(x.t)}</span></button>`).join("")
+    : `<div class="w sub">Niemand heeft je al genoemd. Typ @naam om iemand te noemen in de chat of in een notitie.</div>`, "Alles gelezen");
+  document.querySelectorAll("[data-mi]").forEach(b => b.onclick = () => {
+    const x = items[Number(b.dataset.mi)]; markMen(); close();
+    if (x.kind === "c") goConv(x.k); else { const r = find(String(x.pid)); if (r) form(r); }
+  });
+  $("s").onclick = () => { markMen(); close(); };
+}
+bell.onclick = mentionsForm;
+
 function badge() {
-  loadCfg(); notify();
+  loadCfg(); notify(); notifyNotes(); updateBell();
   const n = totalUnread();
   chatBtn.innerHTML = `Chat${n ? ` <span class="bdg">${n > 99 ? "99+" : n}</span>` : ""}`;
   document.title = (n ? `(${n}) ` : "") + BASE_TITLE;
@@ -1194,7 +1397,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && us
 
 /* ---------- Acties ---------- */
 function goConv(k) {
-  conv = k; inConv = true; cxSearch = ""; $("cxq").value = ""; divKey = null;
+  conv = k; inConv = true; cxSearch = ""; $("cxq").value = ""; divKey = null; replyTo = null; pinOpen = false;
   if (view !== "chat") { close(); view = "chat"; render(); }
   else { renderChat(); badge(); }
   if (matchMedia("(pointer:fine)").matches) $("cin").focus();
@@ -1203,6 +1406,7 @@ async function send() {
   const body = $("cin").value.trim(), at = $("cattach").value;
   if (!body && !at) return;
   const row = {author: myName(), body: body || null};
+  if (replyTo && keyOf(replyTo) === conv) row.antwoord_op = replyTo.id;
   if (isDm(conv)) row.ontvanger = conv.slice(3); else if (isGrp(conv)) row.groep_id = Number(conv.slice(2));
   if (at.startsWith("p:")) row.prospect_id = at.slice(2); else if (at.startsWith("f:")) row.factuur_id = Number(at.slice(2));
   $("csend").disabled = true;
@@ -1210,7 +1414,7 @@ async function send() {
   $("csend").disabled = false;
   if (error) return toast("Versturen mislukt: " + error.message);
   $("cin").value = ""; $("cin").style.height = ""; $("cattach").value = ""; $("cattach").classList.add("hide");
-  stick = true; await load(); $("cin").focus();
+  replyTo = null; stick = true; await load(); $("cin").focus();
 }
 /* ---------- Groepen ---------- */
 function groupForm(g) {
@@ -1259,11 +1463,15 @@ load = async () => {
   const gr = await sb.from("chat_groepen").select("*").order("created_at");
   if (gr.error) toast("Groepen laden mislukt: voer eerst chat-groepen.sql uit");
   groups = gr.data || [];
+  const rx = await sb.from("berichten_reacties").select("*");
+  if (rx.error) toast("Reacties laden mislukt: voer eerst teamwerk.sql uit");
+  reactions = rx.data || [];
   return baseLoad();
 };
 let gchan = null;
 sb.auth.onAuthStateChange((_e, s) => {
-  if (s?.user && !gchan) gchan = sb.channel("groepen-live").on("postgres_changes", {event: "*", schema: "public", table: "chat_groepen"}, () => load()).subscribe();
+  if (s?.user && !gchan) gchan = sb.channel("groepen-live").on("postgres_changes", {event: "*", schema: "public", table: "chat_groepen"}, () => load())
+    .on("postgres_changes", {event: "*", schema: "public", table: "berichten_reacties"}, () => kick()).subscribe();
   if (!s?.user && gchan) { sb.removeChannel(gchan); gchan = null; }
 });
 
@@ -1303,6 +1511,13 @@ chatSec.addEventListener("click", async e => {
   if (el = hit("[data-k]")) goConv(el.dataset.k);
   else if (hit("#cxback")) { inConv = false; renderChat(); }
   else if (hit("#cxset")) settingsForm();
+  else if (el = hit("[data-rx]")) showRp(el, el.dataset.rx);
+  else if (el = hit("[data-re]")) toggleReact(el.dataset.rm, el.dataset.re);
+  else if (el = hit("[data-rp]")) { replyTo = messages.find(x => String(x.id) === el.dataset.rp) || null; renderReply(); $("cin").focus(); }
+  else if (el = hit("[data-pn]")) togglePin(el.dataset.pn);
+  else if (el = hit("[data-jump]")) jumpTo(el.dataset.jump);
+  else if (hit("#cxpall")) { pinOpen = !pinOpen; renderPins(); }
+  else if (hit("#cxrepx")) { replyTo = null; renderReply(); }
   else if (hit("#cxnew")) groupForm();
   else if (hit("#cxgrp")) groupForm(grpOf(conv));
   else if (hit("#cxmute")) { cfg.muted = cfg.muted.includes(conv) ? cfg.muted.filter(x => x !== conv) : [...cfg.muted, conv]; saveCfg(); renderChat(); badge(); }
@@ -1323,12 +1538,13 @@ chatSec.addEventListener("click", async e => {
 });
 $("cxq").oninput = e => { cxSearch = e.target.value.trim(); stick = true; renderList(); };
 $("cin").oninput = e => { const t = e.target; t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 140) + "px"; };
+attachMentions($("cin"));
 $("cin").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && cfg.enter && matchMedia("(pointer:fine)").matches) { e.preventDefault(); send(); } };
 function share(kind, id) {
   close(); inConv = true; view = "chat"; render();
   $("cattach").classList.remove("hide"); $("cattach").value = kind + ":" + id; $("cin").focus();
 }
-window.CHAT = {share};
+window.CHAT = {share, get messages() { return messages; }, get groups() { return groups; }};
 
 /* =====================================================
    4. WHITEBOARD
@@ -1479,6 +1695,50 @@ sb.auth.onAuthStateChange((_e, s) => {
     .subscribe();
   if (!s?.user && chan) { sb.removeChannel(chan); chan = null; }
 });
+})();
+
+/* ====== EXPORTEREN EN BACK-UP ====== */
+(() => {
+const cell = v => {
+  let s = typeof v === "number" ? String(v).replace(".", ",") : String(v ?? "");
+  if (typeof v !== "number" && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return `"${s.replace(/"/g, '""')}"`;
+};
+const csv = (head, data) => "﻿" + [head, ...data].map(r => r.map(cell).join(";")).join("\r\n");
+const pnm = id => rows.find(r => String(r.id) === String(id))?.name || "";
+const day = d => d ? String(d).slice(0, 10) : "";
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], {type}));
+  const a = Object.assign(document.createElement("a"), {href: url, download: name});
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+const SETS = {
+  prospecten: () => csv(["Naam","Website","Categorie","Stad","Soort website","Status","Verantwoordelijke","Contact e-mail","Offertebedrag","Levertijd (weken)","Volgende stap","Deadline","Reden afwijzing","Eerste mail op","Gemaild door","Toegevoegd door","Algemene info","Aangemaakt op"],
+    rows.map(r => [r.name, r.url, r.category, r.city, TYPES[r.website_type] || r.website_type, STATUS[r.status] || r.status, r.assignee, r.contact_email, r.offer_amount, r.offer_weeks, r.next_action, r.due, r.reden_afwijzing, day(r.emailed_at), r.emailed_by, r.created_by, r.notes, day(r.created_at)])),
+  facturen: () => csv(["Factuurnummer","Klant","Bedrag (incl. btw)","Factuurdatum","Vervaldatum","Status","Betaald op","Link","Info"],
+    (window.FIN?.invoices || []).map(f => [f.number, pnm(f.prospect_id), f.amount === null ? "" : Number(f.amount), f.issued, f.due, f.status === "betaald" ? "Betaald" : "Openstaand", f.paid_at, f.link, f.info])),
+  diensten: () => csv(["Soort","Naam","Klant","Aanbieder","Vervalt of verlengt op","Prijs per jaar","Info"],
+    (window.FIN?.services || []).map(s => [{domein:"Domeinnaam", hosting:"Hosting", onderhoud:"Onderhoudscontract"}[s.kind] || s.kind, s.name, pnm(s.prospect_id), s.provider, s.expires, s.price === null ? "" : Number(s.price), s.info])),
+  notities: () => csv(["Bedrijf","Auteur","Datum","Notitie"], notes.map(n => [pnm(n.prospect_id), n.author, day(n.created_at), n.body]))
+};
+$("exp").onclick = () => {
+  open("Exporteren en back-up", `
+    <div class="w sub">CSV-bestanden openen direct in Excel. Een back-up bevat alles in één bestand (JSON) en is bedoeld om te bewaren.</div>
+    <button class="btn w" data-x="prospecten">Prospecten (Excel/CSV)</button>
+    <button class="btn w" data-x="facturen">Facturen (Excel/CSV)</button>
+    <button class="btn w" data-x="diensten">Domeinen, hosting en contracten (Excel/CSV)</button>
+    <button class="btn w" data-x="notities">Notities (Excel/CSV)</button>
+    <button class="btn p w" data-x="backup">Volledige back-up (JSON)</button>`, "Sluiten");
+  $("c").classList.add("hide"); $("s").onclick = close;
+  document.querySelectorAll("#box [data-x]").forEach(b => b.onclick = () => {
+    const k = b.dataset.x;
+    if (k === "backup") {
+      const all = {gemaakt_op: new Date().toISOString(), prospecten: rows, notities: notes, facturen: window.FIN?.invoices || [], diensten: window.FIN?.services || [], agenda: events, checklist: checks, berichten: window.CHAT?.messages || [], chatgroepen: window.CHAT?.groups || []};
+      download(`rolust-backup-${today()}.json`, JSON.stringify(all, null, 2), "application/json");
+    } else download(`rolust-${k}-${today()}.csv`, SETS[k](), "text/csv;charset=utf-8");
+    toast("Bestand gedownload");
+  });
+};
 })();
 
 sb.auth.getSession().then(({data}) => setUser(data.session?.user));
