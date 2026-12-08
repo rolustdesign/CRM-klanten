@@ -917,47 +917,403 @@ async function auto(pid, item) {
 window.CHECK = {show: showChecks, auto};
 
 /* =====================================================
-   3. CHAT
+   3. CHAT  (hoofdchat + privéchats + instellingen + meldingen)
    ===================================================== */
-chatSec.innerHTML = `<div class="chat"><div class="clist" id="clist" aria-live="polite"></div>
-  <div class="cbar"><select id="cattach" aria-label="Koppel aan een bedrijf of factuur"></select>
-  <textarea id="cin" rows="2" placeholder="Schrijf een bericht, plak gerust links…" aria-label="Bericht"></textarea><button class="btn p" id="csend">Verstuur</button></div></div>`;
-const link = s => String(s || "").split(/(https?:\/\/\S+)/g).map((p, i) => i % 2 ? `<a href="${esc(p)}" target="_blank" rel="noopener">${esc(p)}</a>` : esc(p)).join("");
-const chip = m => {
-  if (m.prospect_id) return pn(m.prospect_id) ? `<button class="chip2" data-cp="${esc(m.prospect_id)}">Bedrijf: ${esc(pn(m.prospect_id))}</button>` : "";
+const CX_COLORS = ["#4f46e5", "#0891b2", "#059669", "#d97706", "#dc2626", "#db2777", "#7c3aed", "#172033"];
+const CX_EMOJI = ["👍", "😂", "❤️", "🎉", "🙏", "👀", "🔥", "✅", "😅", "🤔", "💪", "🚀"];
+/* Standaardinstellingen: elk teamlid heeft zijn eigen instellingen (opgeslagen in de browser) */
+const CX_DEF = {layout: "bubbels", color: "#4f46e5", size: "m", bg: "dots", sound: true, desktop: false, enter: true, time: true, avatars: true, muted: []};
+const BASE_TITLE = document.title;
+const GRP_ICONS = ["💬", "💼", "🧾", "📣", "🎨", "🛠️", "📅", "⭐", "🚀", "🎯"];
+let groups = [], cfg = {...CX_DEF}, cfgFor, conv = "main", inConv = false, cxSearch = "", stick = true,
+    wasChat = false, divKey = null, divSeen = null, notified = null, popT, popKey = "main", attachSig = "";
+
+/* ---------- Stijl ---------- */
+const cxStyle = document.createElement("style");
+cxStyle.textContent = `
+.bdg{background:#dc2626;color:#fff;border-radius:99px;font-size:11px;font-weight:800;padding:0 6px;margin-left:6px;min-width:18px;text-align:center;display:inline-block;line-height:18px}
+.cx{display:grid;grid-template-columns:290px minmax(0,1fr);height:calc(100vh - 48px);background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;--cx-fs:14px;--cx-me:#4f46e5;--cx-on:#fff}
+.cx[data-size="s"]{--cx-fs:13px}.cx[data-size="l"]{--cx-fs:16px}
+.cxs{border-right:1px solid var(--line);overflow-y:auto;padding:10px 8px;min-width:0}
+.cxh{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);padding:12px 10px 6px}
+.cxc{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:none;border-radius:10px;padding:9px 10px;cursor:pointer;min-width:0}
+.cxc:hover{background:var(--bg)}.cxc.on{background:#eef0ff}
+.cxm{display:grid;min-width:0;flex:1}.cxm b,.cxm .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cxr{display:grid;justify-items:end;gap:3px;flex:none}.cxr .bdg{margin:0}
+.cxav{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#eef0ff;color:var(--acc);font-weight:800;flex:none}
+.cxav.sm{width:30px;height:30px;font-size:13px}.cxav.sp{visibility:hidden}.cxhash{border-radius:10px;font-size:19px}
+.cxnote{padding:8px 10px}
+.cxh{display:flex;align-items:center}
+.cxplus{margin-left:auto;width:24px;height:24px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--acc);font-weight:800;font-size:16px;line-height:1;cursor:pointer;padding:0}
+:root[data-theme="dark"] .cxplus{background:#181c25}
+.cxp{display:flex;flex-direction:column;min-width:0;min-height:0}
+.cxhd{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.cxti{display:flex;align-items:center;gap:10px;margin-right:auto;min-width:0}.cxti b{font-size:16px}
+.cxhd input{width:180px}.cxback{display:none}
+.cxl{flex:1;overflow-y:auto;padding:8px 18px 14px}
+.cx[data-bg="dots"] .cxl{background-image:radial-gradient(#d5d9e2 1px,transparent 1px);background-size:22px 22px}
+.cx[data-bg="warm"] .cxl{background:#fdf8ee}.cx[data-bg="cool"] .cxl{background:#eef4fb}
+.cxmsg{display:flex;gap:10px;margin-top:12px;align-items:flex-end;font-size:var(--cx-fs)}
+.cxmsg.grp{margin-top:2px}
+.cxb{min-width:0;max-width:min(640px,78%);display:grid;gap:2px;position:relative}
+.cxn{display:flex;gap:8px;align-items:baseline;padding:0 4px}
+.cxt{white-space:pre-wrap;overflow-wrap:anywhere;padding:8px 12px;border-radius:16px;background:#fff;border:1px solid var(--line)}
+.cxt a{color:inherit;text-decoration:underline}
+.cxmsg:not(.mine) .cxt{border-bottom-left-radius:5px}
+.cxmsg.mine{flex-direction:row-reverse}.mine .cxb{justify-items:end}.mine .cxn{justify-content:flex-end}
+.mine .cxt{background:var(--cx-me);color:var(--cx-on);border-color:transparent;border-bottom-right-radius:5px}
+.cx[data-layout="bubbels"] .mine .cxn b,.cx.dm[data-layout="bubbels"] .cxn b{display:none}
+.cx[data-layout="lijst"] .cxmsg,.cx[data-layout="lijst"] .cxmsg.mine{flex-direction:row;align-items:flex-start}
+.cx[data-layout="lijst"] .cxb{max-width:none;flex:1;justify-items:stretch}
+.cx[data-layout="lijst"] .mine .cxn{justify-content:flex-start}
+.cx[data-layout="lijst"] .cxt,.cx[data-layout="lijst"] .mine .cxt{background:none;border:0;color:var(--ink);padding:0 4px;border-radius:0}
+.cxdel{position:absolute;top:-8px;right:-6px;width:22px;height:22px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--mute);cursor:pointer;line-height:1;opacity:0;padding:0}
+.mine .cxdel{left:-6px;right:auto}.cxmsg:hover .cxdel{opacity:1}
+@media(hover:none){.cxdel{opacity:.55}}
+.cxchip{display:inline-block;margin-top:6px;border:0;background:#fff;color:var(--acc);border-radius:99px;padding:4px 12px;font-weight:600;cursor:pointer;max-width:100%;overflow-wrap:anywhere;text-align:left;box-shadow:0 0 0 1px var(--line)}
+.cxd{display:flex;align-items:center;gap:10px;margin:18px 0 4px;color:var(--mute);font-size:12px;font-weight:700}
+.cxd::before,.cxd::after{content:"";flex:1;height:1px;background:var(--line)}
+.cxd span{text-transform:capitalize}.cxd.new{color:#dc2626}.cxd.new::before,.cxd.new::after{background:#dc262655}
+.cxcmp{position:relative;padding:10px 14px;border-top:1px solid var(--line);display:grid;gap:8px}
+.cxcmp select{width:100%;font-size:12px}
+.cxin{display:flex;gap:8px;align-items:flex-end}.cxin textarea{flex:1;resize:none;min-width:0;max-height:140px}
+.cxemo{position:absolute;bottom:100%;left:14px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px;display:grid;grid-template-columns:repeat(6,1fr);gap:2px;box-shadow:0 12px 30px -10px #17203366;z-index:3}
+.cxemo button{border:0;background:none;font-size:20px;cursor:pointer;border-radius:8px;padding:4px}.cxemo button:hover{background:var(--bg)}
+.cxsw{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.cxsw .sw{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);padding:0;cursor:pointer;background:var(--s)}.cxsw .sw.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--acc)}
+.cxsw input[type=color]{padding:0;width:34px;height:30px}
+.cxpop{position:fixed;top:16px;right:16px;z-index:40;max-width:340px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:12px;padding:12px 14px;box-shadow:0 12px 30px -10px #17203366;cursor:pointer;text-align:left;animation:cxin .25s}
+@keyframes cxin{from{transform:translateY(-10px);opacity:0}}
+@keyframes cxpulse{50%{transform:scale(1.25)}}
+nav [data-v="chat"] .bdg{animation:cxpulse 1.2s 2}
+:root[data-theme="dark"] :is(.cx,.cxt,.cxdel,.cxemo,.cxpop){background:#181c25}
+:root[data-theme="dark"] .cxc.on,:root[data-theme="dark"] .cxc:hover,:root[data-theme="dark"] .cxav{background:#222735}
+:root[data-theme="dark"] .cx[data-bg="dots"] .cxl{background-image:radial-gradient(#2a303d 1px,transparent 1px)}
+:root[data-theme="dark"] .cx[data-bg="warm"] .cxl{background:#241f14}:root[data-theme="dark"] .cx[data-bg="cool"] .cxl{background:#161d2a}
+:root[data-theme="dark"] .cxchip{background:#10131a}
+:root[data-theme="dark"] .cx[data-layout="lijst"] .cxt,:root[data-theme="dark"] .cx[data-layout="lijst"] .mine .cxt{background:none}
+:root[data-theme="dark"] .mine .cxt{background:var(--cx-me)}
+@media(max-width:800px){
+nav [data-v="chat"]{position:relative}
+nav [data-v="chat"] .bdg{position:absolute;top:-2px;left:calc(50% + 4px);margin:0}
+.cx{grid-template-columns:minmax(0,1fr);height:calc(100dvh - 140px);border:0;border-radius:0;background:none}
+.cx:not(.in) .cxp{display:none}.cx.in .cxs{display:none}
+.cxs{border:0;padding:0}.cxback{display:inline-block}.cxlbl{display:none}
+.cxhd{padding:8px 0}.cxhd input{width:110px}.cxl{padding:4px 2px 10px}.cxcmp{padding:8px 0}
+.cxb{max-width:84%}
+.cxpop{top:62px;left:10px;right:10px;max-width:none}
+}`;
+document.head.append(cxStyle);
+
+/* ---------- Hulpfuncties ---------- */
+const hm = d => new Date(d).toLocaleTimeString("nl-BE", {hour: "2-digit", minute: "2-digit"});
+const short = d => iso(new Date(d)) === today() ? hm(d) : nice(d);
+const dayLabel = d => { const k = iso(new Date(d)); return k === today() ? "Vandaag" : k === iso(new Date(Date.now() - 864e5)) ? "Gisteren" : new Date(d).toLocaleDateString("nl-BE", {weekday: "long", day: "numeric", month: "long"}); };
+const ink = c => { const n = parseInt(c.slice(1), 16); return ((n >> 16) * 299 + (n >> 8 & 255) * 587 + (n & 255) * 114) / 1000 > 150 ? "#172033" : "#fff"; };
+const preview = m => String(m.body || (m.prospect_id ? "Bedrijf gedeeld" : m.factuur_id ? "Factuur gedeeld" : "")).slice(0, 90);
+const others = () => TEAM.filter(p => p !== myName());
+const canDm = () => TEAM.includes(myName());
+const keyOf = m => m.groep_id ? "g:" + m.groep_id : !m.ontvanger ? "main" : "dm:" + (m.author === myName() ? m.ontvanger : m.author);
+const isDm = k => k.startsWith("dm:"), isGrp = k => k.startsWith("g:");
+const grpOf = k => groups.find(g => "g:" + g.id === k);
+const convName = k => k === "main" ? "Algemeen" : isGrp(k) ? (grpOf(k)?.naam || "Groep") : k.slice(3);
+const inKey = k => messages.filter(m => keyOf(m) === k);
+const cxLink = s => String(s || "").split(/(https?:\/\/\S+)/g).map((p, i) => i % 2 ? `<a href="${esc(p)}" target="_blank" rel="noopener">${esc(p)}</a>` : esc(p)).join("");
+
+const cfgKey = () => "chat_cfg_" + (user?.id || "");
+function loadCfg() {
+  const id = user?.id || ""; if (cfgFor === id) return;
+  cfgFor = id; notified = null; divKey = null;
+  try { cfg = {...CX_DEF, ...JSON.parse(localStorage.getItem(cfgKey()) || "{}")}; } catch { cfg = {...CX_DEF}; }
+  if (!Array.isArray(cfg.muted)) cfg.muted = [];
+}
+const saveCfg = () => { try { localStorage.setItem(cfgKey(), JSON.stringify(cfg)); } catch {} };
+
+/* Gelezen-status per gesprek (per persoon, in de browser) */
+const seenKey = k => "chat_seen_" + (user?.id || "") + "_" + k;
+const getSeen = k => { try { return localStorage.getItem(seenKey(k)); } catch { return null; } };
+const setSeen = (k, t) => { try { localStorage.setItem(seenKey(k), t); } catch {} };
+function markRead(k) {
+  const all = inKey(k); if (!all.length) return;
+  const last = all[all.length - 1].created_at, cur = getSeen(k);
+  if (!cur || new Date(last) > new Date(cur)) setSeen(k, last);
+}
+function unread(k) {
+  const all = inKey(k); let seen = getSeen(k);
+  if (!seen && k === "main" && all.length) { seen = all[all.length - 1].created_at; setSeen(k, seen); }
+  const t = seen ? new Date(seen).getTime() : 0;
+  return all.filter(m => m.author !== myName() && new Date(m.created_at).getTime() > t).length;
+}
+const convKeys = () => ["main", ...groups.map(g => "g:" + g.id), ...(canDm() ? others().map(p => "dm:" + p) : [])];
+const totalUnread = () => convKeys().filter(k => !cfg.muted.includes(k)).reduce((n, k) => n + unread(k), 0);
+
+/* ---------- Opbouw (eenmalig) ---------- */
+chatSec.innerHTML = `<div class="cx" id="cx">
+  <div class="cxs" id="cxs"></div>
+  <div class="cxp">
+    <div class="cxhd">
+      <button class="btn cxback" id="cxback" type="button" aria-label="Terug naar gesprekken">‹</button>
+      <div class="cxti" id="cxti"></div>
+      <input id="cxq" type="search" placeholder="Zoek in dit gesprek…" aria-label="Zoeken in gesprek">
+      <button class="btn" id="cxmute" type="button"></button>
+      <button class="btn hide" id="cxgrp" type="button" aria-label="Groep beheren" title="Groep beheren">👥<span class="cxlbl"> Groep</span></button>
+      <button class="btn" id="cxset" type="button" aria-label="Chatinstellingen" title="Chatinstellingen">⚙<span class="cxlbl"> Instellingen</span></button>
+    </div>
+    <div class="cxl" id="cxl" aria-live="polite"></div>
+    <div class="cxcmp">
+      <div class="cxemo hide" id="cxemo">${CX_EMOJI.map(e => `<button type="button" data-em="${e}">${e}</button>`).join("")}</div>
+      <select id="cattach" class="hide" aria-label="Koppel aan een bedrijf of factuur"></select>
+      <div class="cxin">
+        <button class="btn" id="cxemb" type="button" aria-label="Emoji">😊</button>
+        <button class="btn" id="cxatb" type="button" aria-label="Koppel een bedrijf of factuur" title="Koppel een bedrijf of factuur">📎</button>
+        <textarea id="cin" rows="1" aria-label="Bericht"></textarea>
+        <button class="btn p" id="csend" type="button">Verstuur</button>
+      </div>
+    </div>
+  </div></div>`;
+const popEl = document.createElement("button");
+popEl.id = "cxpop"; popEl.className = "cxpop hide"; popEl.type = "button";
+document.body.append(popEl);
+popEl.onclick = () => { popEl.classList.add("hide"); goConv(popKey); };
+
+/* ---------- Tekenen ---------- */
+function renderSide() {
+  const row = (k, name, icon) => {
+    const ms = inKey(k), last = ms[ms.length - 1], u = unread(k), muted = cfg.muted.includes(k);
+    const who = last ? (last.author === myName() ? "Jij: " : !isDm(k) ? last.author + ": " : "") : "";
+    return `<button class="cxc ${conv === k ? "on" : ""}" data-k="${esc(k)}">${icon}<span class="cxm"><b>${esc(name)}</b><span class="sub">${esc(last ? who + preview(last) : "Nog geen berichten")}</span></span>
+      <span class="cxr">${last ? `<span class="sub">${short(last.created_at)}</span>` : ""}${muted ? `<span class="sub" title="Gedempt">🔕</span>` : ""}${u ? `<span class="bdg">${u > 99 ? "99+" : u}</span>` : ""}</span></button>`;
+  };
+  $("cxs").innerHTML = `<div class="cxh">Hoofdchat</div>` + row("main", "Algemeen", `<span class="cxav cxhash">#</span>`) +
+    `<div class="cxh">Groepen<button class="cxplus" id="cxnew" type="button" aria-label="Nieuwe groep" title="Nieuwe groep">+</button></div>` +
+    (groups.map(g => row("g:" + g.id, g.naam, `<span class="cxav">${esc(g.icoon || "💬")}</span>`)).join("") || `<div class="sub cxnote">Nog geen groepen. Maak er een met +.</div>`) +
+    `<div class="cxh">Privéberichten</div>` +
+    (canDm() ? others().map(p => row("dm:" + p, p, `<span class="cxav">${esc(p[0])}</span>`)).join("")
+      : `<div class="sub cxnote">Je e-mailadres staat nog niet bij EMAILS bovenaan de code, dus privéchat is nog niet beschikbaar voor jou.</div>`);
+}
+function renderHead() {
+  const dm = isDm(conv), g = grpOf(conv), n = convName(conv), mutedNow = cfg.muted.includes(conv);
+  $("cxti").innerHTML = (dm ? `<span class="cxav">${esc(n[0])}</span>` : g ? `<span class="cxav">${esc(g.icoon || "💬")}</span>` : `<span class="cxav cxhash">#</span>`) +
+    `<span class="cxm"><b>${esc(n)}</b><span class="sub">${dm ? "Privé: alleen jij en " + esc(n) : g ? "Groep: " + esc((g.leden || []).join(", ")) : "Hoofdchat: iedereen in het team"}</span></span>`;
+  $("cxgrp").classList.toggle("hide", !g);
+  $("cxmute").textContent = mutedNow ? "🔕" : "🔔";
+  $("cxmute").title = mutedNow ? "Meldingen staan uit voor dit gesprek" : "Meldingen staan aan voor dit gesprek";
+  $("cxmute").setAttribute("aria-label", $("cxmute").title);
+  $("cin").placeholder = dm ? `Privébericht aan ${n}…` : g ? `Bericht in ${n}…` : "Bericht aan iedereen…";
+}
+function msgHtml(m, prev) {
+  const mine = m.author === myName();
+  const grp = !!prev && prev.author === m.author && new Date(m.created_at) - new Date(prev.created_at) < 3e5;
+  const showAv = cfg.avatars && (!mine || cfg.layout === "lijst");
+  return `<div class="cxmsg ${mine ? "mine" : ""} ${grp ? "grp" : ""}">${showAv ? `<span class="cxav sm ${grp ? "sp" : ""}">${esc((m.author || "?")[0])}</span>` : ""}<div class="cxb">${grp ? "" : `<div class="cxn"><b>${esc(m.author)}</b>${cfg.time ? `<span class="sub">${hm(m.created_at)}</span>` : ""}</div>`}<div class="cxt" title="${esc(new Date(m.created_at).toLocaleString("nl-BE"))}">${cxLink(m.body)}${cxChip(m)}</div>${mine ? `<button class="cxdel" data-md="${esc(m.id)}" aria-label="Verwijder bericht">×</button>` : ""}</div></div>`;
+}
+const cxChip = m => {
+  if (m.prospect_id) return pn(m.prospect_id) ? `<button class="cxchip" data-cp="${esc(m.prospect_id)}">🏢 ${esc(pn(m.prospect_id))}</button>` : "";
   if (m.factuur_id) {
     const f = (window.FIN?.invoices || []).find(x => String(x.id) === String(m.factuur_id));
-    return f ? `<button class="chip2" data-cf="${esc(f.id)}">Factuur: ${esc(f.number || "zonder nummer")}, ${esc(pn(f.prospect_id) || "geen klant")}, ${eur(f.amount)}${f.status === "betaald" ? ", betaald" : ""}</button>` : "";
+    return f ? `<button class="cxchip" data-cf="${esc(f.id)}">🧾 ${esc(f.number || "Factuur")}, ${esc(pn(f.prospect_id) || "geen klant")}, ${eur(f.amount)}${f.status === "betaald" ? ", betaald" : ""}</button>` : "";
   }
   return "";
 };
-const msgHtml = m => `<div class="msg">${av(m.author)}<div class="mbody"><b>${esc(m.author)}</b> <span class="sub">${new Date(m.created_at).toLocaleString("nl-BE", {day:"numeric", month:"short", hour:"2-digit", minute:"2-digit"})}</span>${m.author === myName() ? `<button class="x" data-md="${esc(m.id)}" aria-label="Verwijder bericht">×</button>` : ""}<div class="mb">${link(m.body)}</div>${chip(m)}</div></div>`;
+function renderList() {
+  const q = cxSearch.toLowerCase(), l = $("cxl");
+  const ms = inKey(conv).filter(m => !q || String(m.body || "").toLowerCase().includes(q));
+  const near = l.dataset.k !== conv || stick || l.scrollHeight - l.scrollTop - l.clientHeight < 100;
+  if (!ms.length) l.innerHTML = `<div class="empty">${q ? "Niets gevonden." : conv === "main" ? "Nog geen berichten. Zeg hallo of deel een bedrijf of factuur." : isGrp(conv) ? "Nog geen berichten in " + esc(convName(conv)) + ". Alleen de leden van de groep zien dit." : "Nog geen privéberichten met " + esc(convName(conv)) + ". Alleen jullie twee zien deze chat."}</div>`;
+  else {
+    let out = "", prev = null, shown = false;
+    for (const m of ms) {
+      let brk = !prev || iso(new Date(prev.created_at)) !== iso(new Date(m.created_at));
+      if (brk) out += `<div class="cxd"><span>${dayLabel(m.created_at)}</span></div>`;
+      if (!shown && !q && divSeen && m.author !== myName() && new Date(m.created_at) > new Date(divSeen)) { out += `<div class="cxd new"><span>Nieuw</span></div>`; shown = true; brk = true; }
+      out += msgHtml(m, brk ? null : prev); prev = m;
+    }
+    l.innerHTML = out;
+  }
+  if (near) l.scrollTop = l.scrollHeight;
+  l.dataset.k = conv; stick = false;
+}
 function renderChat() {
-  const sel = $("cattach"), cur = sel.value, list = $("clist");
-  sel.innerHTML = `<option value="">Geen koppeling</option><optgroup label="Bedrijven">${rows.slice().sort((a, b) => a.name.localeCompare(b.name)).map(r => `<option value="p:${esc(r.id)}">${esc(r.name)}</option>`).join("")}</optgroup><optgroup label="Facturen">${(window.FIN?.invoices || []).map(f => `<option value="f:${esc(f.id)}">${esc((f.number || "Factuur") + ", " + (pn(f.prospect_id) || "geen klant"))}</option>`).join("")}</optgroup>`;
-  sel.value = cur;
-  const near = !list.dataset.init || list.scrollHeight - list.scrollTop - list.clientHeight < 80;
-  list.innerHTML = messages.map(msgHtml).join("") || `<div class="empty">Nog geen berichten. Zeg hallo, of deel een bedrijf of factuur.</div>`;
-  if (near) list.scrollTop = list.scrollHeight;
-  list.dataset.init = "1";
+  loadCfg();
+  if (isGrp(conv) && !grpOf(conv)) { conv = "main"; divKey = null; }
+  const on = view === "chat";
+  if (on && (!wasChat || divKey !== conv)) { divSeen = getSeen(conv); divKey = conv; stick = true; }
+  wasChat = on;
+  if (on && !document.hidden) markRead(conv);
+  const cx = $("cx");
+  cx.dataset.layout = cfg.layout; cx.dataset.size = cfg.size; cx.dataset.bg = cfg.bg;
+  cx.classList.toggle("in", inConv); cx.classList.toggle("dm", isDm(conv));
+  const col = /^#[0-9a-f]{6}$/i.test(cfg.color) ? cfg.color : CX_DEF.color;
+  cx.style.setProperty("--cx-me", col); cx.style.setProperty("--cx-on", ink(col));
+  renderSide(); renderHead(); renderList();
+  const sig = rows.length + "|" + (window.FIN?.invoices || []).length;
+  if (sig !== attachSig) {
+    attachSig = sig; const sel = $("cattach"), cur = sel.value;
+    sel.innerHTML = `<option value="">Geen koppeling</option><optgroup label="Bedrijven">${rows.slice().sort((a, b) => a.name.localeCompare(b.name)).map(r => `<option value="p:${esc(r.id)}">${esc(r.name)}</option>`).join("")}</optgroup><optgroup label="Facturen">${(window.FIN?.invoices || []).map(f => `<option value="f:${esc(f.id)}">${esc((f.number || "Factuur") + ", " + (pn(f.prospect_id) || "geen klant"))}</option>`).join("")}</optgroup>`;
+    sel.value = cur;
+  }
+}
+
+/* ---------- Meldingen ---------- */
+function beep() {
+  try {
+    const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
+    o.connect(g); g.connect(a.destination); o.type = "sine";
+    o.frequency.setValueAtTime(880, a.currentTime); o.frequency.setValueAtTime(1175, a.currentTime + .12);
+    g.gain.setValueAtTime(.12, a.currentTime); g.gain.exponentialRampToValueAtTime(.001, a.currentTime + .35);
+    o.start(); o.stop(a.currentTime + .35);
+  } catch {}
+}
+function pop(m) {
+  popKey = keyOf(m);
+  popEl.innerHTML = `<b>${esc(m.author)}${m.groep_id ? " · " + esc(convName(popKey)) : m.ontvanger ? " · privé" : ""}</b><br><span class="sub">${esc(preview(m))}</span>`;
+  popEl.classList.remove("hide"); clearTimeout(popT); popT = setTimeout(() => popEl.classList.add("hide"), 7000);
+}
+function notify() {
+  const inc = messages.filter(m => m.author !== myName() && (!m.ontvanger || m.ontvanger === myName()));
+  const latest = inc.length ? new Date(inc[inc.length - 1].created_at).getTime() : 0;
+  if (notified === null) { notified = latest; return; }
+  const fresh = inc.filter(m => new Date(m.created_at).getTime() > notified);
+  notified = Math.max(notified, latest);
+  const loud = fresh.filter(m => { const k = keyOf(m); return !cfg.muted.includes(k) && !(view === "chat" && conv === k && !document.hidden); });
+  if (!loud.length) return;
+  const m = loud[loud.length - 1];
+  pop(m);
+  if (cfg.sound) beep();
+  if (cfg.desktop && document.hidden && window.Notification && Notification.permission === "granted") {
+    const n = new Notification(m.author + (m.groep_id ? " (" + convName(keyOf(m)) + ")" : m.ontvanger ? " (privé)" : ""), {body: preview(m), tag: "rolust-chat"});
+    n.onclick = () => { window.focus(); goConv(keyOf(m)); n.close(); };
+  }
+}
+function badge() {
+  loadCfg(); notify();
+  const n = totalUnread();
+  chatBtn.innerHTML = `Chat${n ? ` <span class="bdg">${n > 99 ? "99+" : n}</span>` : ""}`;
+  document.title = (n ? `(${n}) ` : "") + BASE_TITLE;
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && user) { if (view === "chat") renderChat(); badge(); } });
+
+/* ---------- Acties ---------- */
+function goConv(k) {
+  conv = k; inConv = true; cxSearch = ""; $("cxq").value = ""; divKey = null;
+  if (view !== "chat") { close(); view = "chat"; render(); }
+  else { renderChat(); badge(); }
+  if (matchMedia("(pointer:fine)").matches) $("cin").focus();
 }
 async function send() {
   const body = $("cin").value.trim(), at = $("cattach").value;
   if (!body && !at) return;
-  const row = {author:myName(), body:body || null};
+  const row = {author: myName(), body: body || null};
+  if (isDm(conv)) row.ontvanger = conv.slice(3); else if (isGrp(conv)) row.groep_id = Number(conv.slice(2));
   if (at.startsWith("p:")) row.prospect_id = at.slice(2); else if (at.startsWith("f:")) row.factuur_id = Number(at.slice(2));
   $("csend").disabled = true;
   const {error} = await sb.from("berichten").insert(row);
   $("csend").disabled = false;
   if (error) return toast("Versturen mislukt: " + error.message);
-  $("cin").value = ""; $("cattach").value = ""; $("clist").dataset.init = "";
-  await load(); $("cin").focus();
+  $("cin").value = ""; $("cin").style.height = ""; $("cattach").value = ""; $("cattach").classList.add("hide");
+  stick = true; await load(); $("cin").focus();
 }
-$("csend").onclick = send;
-$("cin").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && matchMedia("(pointer:fine)").matches) { e.preventDefault(); send(); } };
+/* ---------- Groepen ---------- */
+function groupForm(g) {
+  const self = myName();
+  if (!canDm()) return toast("Je e-mailadres staat nog niet bij EMAILS, dus groepen zijn nog niet beschikbaar voor jou");
+  const owner = !g || g.aangemaakt_door === self, sel = g ? g.leden || [] : [self];
+  open(g ? "Groep beheren" : "Nieuwe groep", `
+    <label class="w">Naam van de groep<input id="g_name" maxlength="40" value="${esc(g?.naam)}" placeholder="bv. Klant Bakkerij Janssens of Facturatie"></label>
+    <label class="w">Icoon<select id="g_icon">${opts(same(GRP_ICONS), g?.icoon || "💬")}</select></label>
+    <fieldset class="who"><legend>Leden</legend>${TEAM.map(p => `<label><input type="checkbox" name="g_who" value="${p}" ${sel.includes(p) || p === self ? "checked" : ""} ${p === self ? "disabled" : ""}><span>${p}</span></label>`).join("")}</fieldset>
+    <div class="w sub">Alleen leden zien de berichten van deze groep.</div>`,
+    "Opslaan", g ? (owner ? `<button class="btn d" id="g_del" type="button">Groep verwijderen</button>` : `<button class="btn d" id="g_leave" type="button">Groep verlaten</button>`) : "");
+  const done = async msg => { close(); await load(); toast(msg); };
+  if (g && owner) $("g_del").onclick = async () => {
+    if (!confirm(`"${g.naam}" en alle berichten daarin definitief verwijderen?`)) return;
+    const {error} = await sb.from("chat_groepen").delete().eq("id", g.id);
+    if (error) return toast("Verwijderen mislukt: " + error.message);
+    if (conv === "g:" + g.id) { conv = "main"; divKey = null; }
+    done("Groep verwijderd");
+  };
+  if (g && !owner) $("g_leave").onclick = async () => {
+    if (!confirm(`"${g.naam}" verlaten?`)) return;
+    const {error} = await sb.from("chat_groepen").update({leden: (g.leden || []).filter(x => x !== self)}).eq("id", g.id);
+    if (error) return toast("Verlaten mislukt: " + error.message);
+    if (conv === "g:" + g.id) { conv = "main"; divKey = null; }
+    done("Je hebt de groep verlaten");
+  };
+  $("s").onclick = async () => {
+    const naam = $("g_name").value.trim();
+    if (!naam) return toast("Geef de groep een naam");
+    const leden = [...new Set([self, ...[...document.querySelectorAll('[name="g_who"]:checked')].map(c => c.value)])];
+    if (leden.length < 2) return toast("Kies minstens één ander teamlid");
+    const data = {naam, icoon: $("g_icon").value, leden};
+    if (g) {
+      const {error} = await sb.from("chat_groepen").update(data).eq("id", g.id);
+      if (error) return toast("Opslaan mislukt: " + error.message);
+      return done("Groep opgeslagen");
+    }
+    const {data: nw, error} = await sb.from("chat_groepen").insert({...data, aangemaakt_door: self}).select().single();
+    if (error) return toast("Groep maken mislukt: " + error.message);
+    close(); await load(); goConv("g:" + nw.id); toast("Groep gemaakt");
+  };
+}
+const baseLoad = load;
+load = async () => {
+  const gr = await sb.from("chat_groepen").select("*").order("created_at");
+  if (gr.error) toast("Groepen laden mislukt: voer eerst chat-groepen.sql uit");
+  groups = gr.data || [];
+  return baseLoad();
+};
+let gchan = null;
+sb.auth.onAuthStateChange((_e, s) => {
+  if (s?.user && !gchan) gchan = sb.channel("groepen-live").on("postgres_changes", {event: "*", schema: "public", table: "chat_groepen"}, () => load()).subscribe();
+  if (!s?.user && gchan) { sb.removeChannel(gchan); gchan = null; }
+});
+
+function settingsForm() {
+  const cb = (id, on, t) => `<label class="w"><span><input id="${id}" type="checkbox" ${on ? "checked" : ""}> ${t}</span></label>`;
+  open("Chatinstellingen", `
+    <label>Weergave<select id="c_layout">${opts([["bubbels", "Berichtbubbels"], ["lijst", "Compacte lijst"]], cfg.layout)}</select></label>
+    <label>Tekstgrootte<select id="c_size">${opts([["s", "Klein"], ["m", "Normaal"], ["l", "Groot"]], cfg.size)}</select></label>
+    <label class="w">Kleur van je eigen berichten<span class="cxsw">${CX_COLORS.map(c => `<button type="button" class="sw ${c === cfg.color ? "on" : ""}" style="--s:${c}" data-cc="${c}" aria-label="Kleur ${c}"></button>`).join("")}<input type="color" id="c_color" value="${esc(cfg.color)}" aria-label="Eigen kleur"></span></label>
+    <label class="w">Achtergrond<select id="c_bg">${opts([["dots", "Stippen"], ["none", "Effen"], ["warm", "Warm"], ["cool", "Koel"]], cfg.bg)}</select></label>
+    ${cb("c_av", cfg.avatars, "Profielletters tonen")}
+    ${cb("c_time", cfg.time, "Tijdstip bij berichten tonen")}
+    ${cb("c_enter", cfg.enter, "Enter verstuurt het bericht (Shift+Enter = nieuwe regel)")}
+    <div class="w"><b>Meldingen</b></div>
+    ${cb("c_sound", cfg.sound, "Geluid bij een nieuw bericht")}
+    ${cb("c_desk", cfg.desktop, "Melding op je scherm als dit tabblad niet open staat")}
+    <div class="w sub">Een gesprek dempen doe je met het belletje bovenaan dat gesprek. Gedempte gesprekken tellen niet mee in het menu.</div>`, "Opslaan");
+  document.querySelectorAll("[data-cc]").forEach(b => b.onclick = () => {
+    $("c_color").value = b.dataset.cc;
+    document.querySelectorAll("[data-cc]").forEach(x => x.classList.toggle("on", x === b));
+  });
+  $("c_desk").onchange = async () => {
+    if (!$("c_desk").checked) return;
+    if (!window.Notification) { $("c_desk").checked = false; return toast("Je browser ondersteunt dit niet"); }
+    const p = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
+    if (p !== "granted") { $("c_desk").checked = false; toast("Meldingen zijn geblokkeerd in je browser"); }
+  };
+  $("s").onclick = () => {
+    cfg = {...cfg, layout: $("c_layout").value, size: $("c_size").value, color: $("c_color").value, bg: $("c_bg").value,
+      avatars: $("c_av").checked, time: $("c_time").checked, enter: $("c_enter").checked, sound: $("c_sound").checked, desktop: $("c_desk").checked};
+    saveCfg(); close(); stick = true; renderChat(); toast("Chatinstellingen opgeslagen");
+  };
+}
 chatSec.addEventListener("click", async e => {
   const hit = q => e.target.closest(q); let el;
-  if (el = hit("[data-cp]")) { const r = find(el.dataset.cp); if (r) form(r); }
+  if (!hit(".cxemo,#cxemb")) $("cxemo").classList.add("hide");
+  if (el = hit("[data-k]")) goConv(el.dataset.k);
+  else if (hit("#cxback")) { inConv = false; renderChat(); }
+  else if (hit("#cxset")) settingsForm();
+  else if (hit("#cxnew")) groupForm();
+  else if (hit("#cxgrp")) groupForm(grpOf(conv));
+  else if (hit("#cxmute")) { cfg.muted = cfg.muted.includes(conv) ? cfg.muted.filter(x => x !== conv) : [...cfg.muted, conv]; saveCfg(); renderChat(); badge(); }
+  else if (hit("#csend")) send();
+  else if (hit("#cxemb")) $("cxemo").classList.toggle("hide");
+  else if (hit("#cxatb")) $("cattach").classList.toggle("hide");
+  else if (el = hit("[data-em]")) {
+    const t = $("cin"), s = t.selectionStart ?? t.value.length, en = t.selectionEnd ?? s;
+    t.value = t.value.slice(0, s) + el.dataset.em + t.value.slice(en); t.focus(); t.selectionStart = t.selectionEnd = s + el.dataset.em.length;
+  }
+  else if (el = hit("[data-cp]")) { const r = find(el.dataset.cp); if (r) form(r); }
   else if (el = hit("[data-cf]")) { const f = (window.FIN?.invoices || []).find(x => String(x.id) === el.dataset.cf); if (f) window.FIN.form(f); }
   else if (el = hit("[data-md]")) {
     if (!confirm("Dit bericht verwijderen?")) return;
@@ -965,18 +1321,14 @@ chatSec.addEventListener("click", async e => {
     if (error) toast("Verwijderen mislukt: " + error.message); else load();
   }
 });
+$("cxq").oninput = e => { cxSearch = e.target.value.trim(); stick = true; renderList(); };
+$("cin").oninput = e => { const t = e.target; t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 140) + "px"; };
+$("cin").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && cfg.enter && matchMedia("(pointer:fine)").matches) { e.preventDefault(); send(); } };
 function share(kind, id) {
-  close(); view = "chat"; render();
-  $("cattach").value = kind + ":" + id; $("cin").focus();
+  close(); inConv = true; view = "chat"; render();
+  $("cattach").classList.remove("hide"); $("cattach").value = kind + ":" + id; $("cin").focus();
 }
 window.CHAT = {share};
-const seenKey = () => "chat_seen_" + (user?.id || "");
-function badge() {
-  let seen = ""; try { seen = localStorage.getItem(seenKey()) || ""; if (!seen) { seen = new Date().toISOString(); localStorage.setItem(seenKey(), seen); } } catch {}
-  const n = view === "chat" ? 0 : messages.filter(m => m.author !== myName() && (!seen || new Date(m.created_at) > new Date(seen))).length;
-  chatBtn.innerHTML = `Chat${n ? ` <span class="bdg">${n}</span>` : ""}`;
-  if (view === "chat" && messages.length) try { localStorage.setItem(seenKey(), messages[messages.length - 1].created_at); } catch {}
-}
 
 /* =====================================================
    4. WHITEBOARD
