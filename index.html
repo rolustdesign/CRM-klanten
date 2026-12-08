@@ -49,6 +49,27 @@ input,select,textarea{border:1px solid var(--line);border-radius:8px;padding:9px
 .col.over{background:var(--tint,#eef0ff)}
 .board{gap:16px}.col{border:2px solid color-mix(in srgb,var(--c) 45%,transparent)}
 .col h3{padding-bottom:10px;border-bottom:1px solid color-mix(in srgb,var(--c) 35%,transparent)}
+.board{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(210px,1fr)}
+.s-gesprek{--c:#0891b2;--b:#e0f7fb}.s-offerte{--c:#7c3aed;--b:#f1eafe}.s-lopend{--c:#2563eb;--b:#e8f0fe}.s-afgerond{--c:#047857;--b:#d1fae5}
+.col.s-gesprek{background:#f0fbfd}.col.s-offerte{background:#f7f3fe}.col.s-lopend{background:#f1f6fe}.col.s-afgerond{background:#e9f9f0}
+:root[data-theme="dark"] :is(.col.s-gesprek,.col.s-offerte,.col.s-lopend,.col.s-afgerond){background:#1c2130}
+:root[data-theme="dark"] .row select{color:var(--ink)}
+.month{margin:0 auto 0 0;font-size:22px;text-transform:capitalize}
+.chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:12px 0}.chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:5px 14px;font-weight:600;cursor:pointer}.chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.legend{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
+.agenda{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px;align-items:start}aside{display:grid;gap:14px}aside h3::first-letter{text-transform:uppercase}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.head{font-weight:700;color:var(--mute);padding:0 8px}
+.day{display:flex;flex-direction:column;align-items:stretch;gap:3px;min-height:112px;padding:6px;text-align:left;background:#fff;border:1px solid var(--line);border-radius:10px;cursor:pointer;min-width:0;transition:border-color .15s,box-shadow .15s}
+.day:hover{border-color:var(--acc);box-shadow:0 4px 14px -6px #4f46e566}.day.out{opacity:.4}.day.sel{border:2px solid var(--acc)}
+.num{font-weight:700;width:26px;height:26px;display:grid;place-items:center;border-radius:50%}.now .num{background:var(--acc);color:#fff}
+.ev{display:block;border-radius:5px;padding:2px 6px;font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.k-afspraak{--k:#2563eb;--kb:#e8f0fe}.k-mail{--k:#b45309;--kb:#fef3c7}.k-deadline{--k:#dc2626;--kb:#fee2e2}.k-andere{--k:#64748b;--kb:#eef1f5}.ev{background:var(--kb);color:var(--k)}
+.agi{display:grid;width:100%;text-align:left;background:none;border:0;border-left:3px solid var(--k);padding:4px 10px;margin:0 0 10px;cursor:pointer;overflow-wrap:anywhere}.done b,.ev.done{text-decoration:line-through;opacity:.55}.when{font-weight:700}
+.avs{display:flex;gap:3px;margin-top:4px}.avs .av{width:20px;height:20px;font-size:10px}
+.who{grid-column:1/-1;border:0;padding:0;margin:0;display:flex;gap:8px}.who legend{font-size:12px;font-weight:600;color:var(--mute);margin-bottom:4px}.who label{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:99px;padding:6px 12px;cursor:pointer}
+:root[data-theme="dark"] :is(.day,.chip:not(.on)){background:#181c25}
+@media(max-width:1100px){.agenda{grid-template-columns:1fr}.legend{display:none}}
+@media(max-width:800px){.cal{gap:3px}.head{padding:0;text-align:center}.day{min-height:52px;padding:2px;align-items:center}.day .ev{width:100%;height:5px;padding:0;font-size:0}.day .sub{display:none}}
 #theme{background:none;border:0;padding:6px;cursor:pointer;color:var(--mute);align-self:flex-start;line-height:0;border-radius:8px}
 :root[data-theme="dark"]{--bg:#10131a;--ink:#e8eaf0;--mute:#9aa2b3;--line:#2a303d;--acc:#8b85ff;--tint:#252a45;color-scheme:dark}
 :root[data-theme="dark"] :is(header,.btn,input,select,textarea,.tab,.panel,.row,.login,.box,.deal){background:#181c25}
@@ -72,13 +93,13 @@ input,select,textarea{border:1px solid var(--line);border-radius:8px;padding:9px
 <div id="app" class="hide">
   <header><div class="wrap">
     <div class="logo">Rolust CRM</div>
-    <nav id="nav"><button class="btn" data-v="dash">Dashboard</button><button class="btn" data-v="list">Prospecten</button><button class="btn" data-v="board">Pijplijn</button></nav>
+    <nav id="nav"><button class="btn" data-v="dash">Dashboard</button><button class="btn" data-v="list">Prospecten</button><button class="btn" data-v="board">Pijplijn</button><button class="btn" data-v="klanten">Klanten</button><button class="btn" data-v="agenda">Agenda</button></nav>
     <button id="theme" type="button" aria-label="Donkere modus" title="Donkere modus"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg></button><div id="who"></div>
     <button class="btn" id="bulk">Links plakken</button>
     <button class="btn p" id="add">+ Prospect</button>
     <button class="btn" id="out">Uitloggen</button>
   </div></header>
-  <main class="wrap"><section id="v-dash"></section><section id="v-board" class="board"></section><section id="v-list">
+  <main class="wrap"><section id="v-dash"></section><section id="v-board" class="board"></section><section id="v-klanten" class="board"></section><section id="v-agenda"></section><section id="v-list">
     <div class="tabs" id="tabs"></div>
     <div class="tools">
       <input id="q" type="search" placeholder="Zoek op naam, stad, notitie…" aria-label="Zoeken">
@@ -103,7 +124,11 @@ const sb = supabase.createClient("https://kddibsibdlsfleylcbnd.supabase.co", "sb
 const CATS = ["Aannemer","Bakkerij","Bloemist","Café","Dakwerker","Dierenzaak","Elektricien","Fitness","Fotograaf","Frituur","Garage","Kapper","Kinesist","Kledingwinkel","Loodgieter","Nagelstudio","Restaurant","Schilder","Schoonheidssalon","Schoonmaak","Schrijnwerker","Slagerij","Tuinaannemer","Overige"];
 /* Andere schrijfwijzen die bij een vaste categorie horen */
 const ALIAS = {bakker:"Bakkerij",slager:"Slagerij",kapsalon:"Kapper",schoonheidsinstituut:"Schoonheidssalon",frituur:"Frituur",bloemenwinkel:"Bloemist",tuinman:"Tuinaannemer",elektriciteit:"Elektricien"};
-const STATUS = {nieuw:"Nog niet gemaild",gemaild:"Gemaild",geinteresseerd:"Geïnteresseerd",niet_geinteresseerd:"Niet geïnteresseerd"};
+const STATUS = {nieuw:"Nog niet gemaild",gemaild:"Gemaild",geinteresseerd:"Geïnteresseerd",gesprek:"Gesprek gepland",offerte:"Offerte verstuurd",lopend:"Lopend project",afgerond:"Afgerond",niet_geinteresseerd:"Niet geïnteresseerd"};
+const SALES = ["nieuw","gemaild","geinteresseerd","niet_geinteresseerd"];
+const CLIENT = ["geinteresseerd","gesprek","offerte","lopend","afgerond"];
+/* Volgende stap per fase: [actie, binnen hoeveel dagen] */
+const NEXT = {geinteresseerd:["Gesprek inplannen",2], gesprek:["Gesprek voeren en offerte maken",7], offerte:["Offerte opvolgen",5], lopend:["Website opleveren",21], afgerond:[null], niet_geinteresseerd:[null]};
 const TYPES = {slecht:"Slechte website",geen:"Geen website"};
 const FOLLOW_DAYS = 7;
 const TEAM = ["Stef","Luca","Robin"];
@@ -139,7 +164,7 @@ function setUser(u) {
   $("app").classList.toggle("hide", !user);
   if (user && changed) {
     load();
-    channel ||= sb.channel("prospects-live").on("postgres_changes", {event:"*",schema:"public",table:"prospects"}, load).on("postgres_changes", {event:"*",schema:"public",table:"prospect_notes"}, load).on("postgres_changes", {event:"*",schema:"public",table:"activity"}, load).subscribe();
+    channel ||= sb.channel("prospects-live").on("postgres_changes", {event:"*",schema:"public",table:"prospects"}, load).on("postgres_changes", {event:"*",schema:"public",table:"prospect_notes"}, load).on("postgres_changes", {event:"*",schema:"public",table:"activity"}, load).on("postgres_changes", {event:"*",schema:"public",table:"agenda"}, load).subscribe();
   }
   if (!user && channel) { sb.removeChannel(channel); channel = null; }
 }
@@ -159,7 +184,10 @@ async function load() {
   notes = n.data || [];
   const a = await sb.from("activity").select("*").order("created_at", {ascending:false}).order("id", {ascending:false}).limit(200);
   if (a.error) toast("Activiteit laden mislukt: voer eerst activiteit.sql uit");
-  acts = a.data || []; render(); showNotes();
+  acts = a.data || [];
+  const g = await sb.from("agenda").select("*").order("time");
+  if (g.error) toast("Agenda laden mislukt: voer eerst agenda.sql uit");
+  events = g.data || []; render(); showNotes();
 }
 async function save(patch, id) {
   Object.assign(patch, {updated_by:user.email, updated_at:new Date().toISOString()});
@@ -179,14 +207,80 @@ function showNotes() {
 }
 const card = r => `<button class="item" data-e="${esc(r.id)}"><b>${esc(r.name)}</b><br><span class="sub ${r.due && r.due <= today() ? "late" : ""}">${esc([r.assignee || "Niemand", r.next_action, r.due && nice(r.due)].filter(Boolean).join(", "))}</span></button>`;
 const panel = (title, html, cls = "") => `<div class="panel ${cls}"><h3>${title}</h3>${html || `<div class="sub">Niets te tonen.</div>`}</div>`;
+const KINDS = {afspraak:"Afspraak", mail:"Geplande mail", deadline:"Deadline", andere:"Andere"};
+let events = [], month = new Date(new Date().getFullYear(), new Date().getMonth(), 1), agendaWho = "";
+const iso = d => d.toLocaleDateString("sv-SE");
+let picked = today();
+const people = w => w ? w.split(", ") : TEAM;
+const avs = w => `<span class="avs">${people(w).map(av).join("")}</span>`;
+function itemsFor(day) {
+  const fits = w => !agendaWho || people(w).includes(agendaWho);
+  return [...events.filter(e => e.day === day && fits(e.who)).map(e => ({attr:`data-ev="${esc(e.id)}"`, kind:e.kind, time:e.time?.slice(0,5) || "", title:e.title, who:e.who, done:e.done, sub:rows.find(r => r.id === e.prospect_id)?.name || e.info})),
+    ...rows.filter(r => r.due === day && (!agendaWho || r.assignee === agendaWho)).map(r => ({attr:`data-e="${esc(r.id)}"`, kind:"deadline", time:"", title:r.next_action || "Opvolgen", who:r.assignee || "", sub:r.name}))]
+    .sort((a,b) => a.time.localeCompare(b.time));
+}
+const detail = i => `<button class="agi k-${esc(i.kind)} ${i.done ? "done" : ""}" ${i.attr}><span class="sub">${esc([i.time || "Hele dag", KINDS[i.kind]].join(", "))}</span><b>${esc(i.title)}</b><span class="sub">${esc(i.sub)}</span>${avs(i.who)}</button>`;
+function renderAgenda() {
+  const y = month.getFullYear(), m = month.getMonth(), offset = (month.getDay() + 6) % 7, length = new Date(y, m + 1, 0).getDate();
+  let cells = "";
+  for (let i = 0; i < Math.ceil((offset + length) / 7) * 7; i++) {
+    const d = new Date(y, m, i - offset + 1), day = iso(d), list = itemsFor(day);
+    cells += `<button class="day ${d.getMonth() !== m ? "out" : ""} ${day === today() ? "now" : ""} ${day === picked ? "sel" : ""}" data-day="${day}"><span class="num">${d.getDate()}</span>${list.slice(0,3).map(x => `<span class="ev k-${esc(x.kind)} ${x.done ? "done" : ""}">${esc(x.time + " " + x.title)}</span>`).join("")}${list.length > 3 ? `<span class="sub">+${list.length - 3} meer</span>` : ""}</button>`;
+  }
+  const next = [];
+  for (let i = 0; i < 14; i++) { const d = new Date(); d.setDate(d.getDate() + i); itemsFor(iso(d)).filter(x => !x.done && iso(d) !== picked).forEach(x => next.push(`<div class="sub when">${nice(d)}</div>${detail(x)}`)); }
+  const long = new Date(picked + "T12:00").toLocaleDateString("nl-BE", {weekday:"long", day:"numeric", month:"long"});
+  $("v-agenda").innerHTML = `<div class="tools"><h2 class="month">${month.toLocaleDateString("nl-BE", {month:"long", year:"numeric"})}</h2>
+    <button class="btn" data-m="-1" aria-label="Vorige maand">‹</button><button class="btn" data-m="0">Vandaag</button><button class="btn" data-m="1" aria-label="Volgende maand">›</button><button class="btn p" data-new>+ Toevoegen</button></div>
+    <div class="chips">${["", ...TEAM].map(p => `<button class="chip ${agendaWho === p ? "on" : ""}" data-p="${p}">${p || "Iedereen"}</button>`).join("")}<span class="legend">${Object.entries(KINDS).map(([k,v]) => `<span class="ev k-${k}">${v}</span>`).join("")}</span></div>
+    <div class="agenda"><div class="cal">${["Ma","Di","Wo","Do","Vr","Za","Zo"].map(d => `<div class="head">${d}</div>`).join("")}${cells}</div>
+    <aside><div class="panel"><h3>${long}</h3>${itemsFor(picked).map(detail).join("") || `<div class="sub">Nog niets gepland.</div>`}<button class="btn" data-new>+ Op deze dag</button></div>
+    <div class="panel"><h3>Komende 14 dagen</h3>${next.slice(0,8).join("") || `<div class="sub">Niets gepland.</div>`}</div></aside></div>`;
+}
+function eventForm(item, day) {
+  const e = item || {kind:"afspraak", day:day || picked, who:me};
+  open(item ? "Agendapunt bewerken" : "Agendapunt toevoegen", `
+    <label class="w">Titel<input id="a_title" value="${esc(e.title)}"></label>
+    <label>Soort<select id="a_kind">${opts(Object.entries(KINDS), e.kind)}</select></label>
+    <fieldset class="who"><legend>Wie</legend>${TEAM.map(p => `<label><input type="checkbox" name="a_who" value="${p}" ${people(e.who).includes(p) ? "checked" : ""}><span>${p}</span></label>`).join("")}</fieldset>
+    <label>Datum<input id="a_day" type="date" value="${esc(e.day)}"></label>
+    <label>Uur<input id="a_time" type="time" value="${esc(e.time?.slice(0,5))}"></label>
+    <label class="w">Bedrijf<select id="a_pro">${opts(rows.map(r => [String(r.id), r.name]).sort((a,b) => a[1].localeCompare(b[1])), String(e.prospect_id), "Geen")}</select></label>
+    <label class="w">Info<textarea id="a_info" rows="3">${esc(e.info)}</textarea></label>
+    ${item ? `<label class="w"><span><input id="a_done" type="checkbox" ${e.done ? "checked" : ""}> Klaar</span></label>` : ""}`,
+    "Opslaan", item ? `<button class="btn d" id="x">Verwijderen</button>` : "");
+  const finish = async q => { const {error} = await q; if (error) return toast("Mislukt: " + error.message); close(); load(); };
+  $("s").onclick = () => {
+    const v = x => $(x).value.trim() || null;
+    if (!v("a_title") || !v("a_day")) return toast("Vul een titel en datum in");
+    const who = [...document.querySelectorAll('[name="a_who"]:checked')].map(c => c.value);
+    if (!who.length) return toast("Kies minstens één persoon");
+    const data = {title:v("a_title"), kind:v("a_kind"), who:who.length === TEAM.length ? null : who.join(", "), day:v("a_day"), time:v("a_time"), prospect_id:v("a_pro"), info:v("a_info"), done:!!$("a_done")?.checked};
+    finish(item ? sb.from("agenda").update(data).eq("id", item.id) : sb.from("agenda").insert(data));
+  };
+  if (item) $("x").onclick = () => { if (confirm("Dit agendapunt verwijderen?")) finish(sb.from("agenda").delete().eq("id", item.id)); };
+}
+$("v-agenda").onclick = e => {
+  if (e.target.closest("[data-e]")) return;
+  const hit = q => e.target.closest(q);
+  let el;
+  if (el = hit("[data-ev]")) return eventForm(events.find(x => String(x.id) === el.dataset.ev));
+  if (hit("[data-new]")) return eventForm();
+  if (el = hit("[data-p]")) agendaWho = el.dataset.p;
+  else if (el = hit("[data-m]")) { const n = Number(el.dataset.m), base = n ? month : new Date(); month = new Date(base.getFullYear(), base.getMonth() + n, 1); if (!n) picked = today(); }
+  else if (el = hit("[data-day]")) { picked = el.dataset.day; const d = new Date(picked + "T12:00"); month = new Date(d.getFullYear(), d.getMonth(), 1); }
+  else return;
+  renderAgenda();
+};
 function renderViews() {
-  for (const v of ["dash","list","board"]) $("v-" + v).classList.toggle("hide", v !== view);
+  renderAgenda();
+  for (const v of ["dash","list","board","klanten","agenda"]) $("v-" + v).classList.toggle("hide", v !== view);
   document.querySelectorAll("[data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === view));
-  const open_ = rows.filter(r => r.status !== "niet_geinteresseerd");
+  const open_ = rows.filter(r => !["niet_geinteresseerd","afgerond"].includes(r.status));
   const due = open_.filter(r => (r.due && r.due <= today()) || late(r));
   const count = k => rows.filter(r => r.status === k).length;
   const contacted = rows.length - count("nieuw");
-  $("v-dash").innerHTML = `<div class="tabs">${[["Prospecten",rows.length],["Gecontacteerd",contacted,"gemaild"],["Geïnteresseerd",count("geinteresseerd"),"geinteresseerd"],["Niet geïnteresseerd",count("niet_geinteresseerd"),"niet_geinteresseerd"],["Interesse na contact",(contacted ? Math.round(count("geinteresseerd") / contacted * 100) : 0) + "%"],["Nu op te volgen",due.length,"late"]].map(([t,n,k]) => `<div class="tab" data-t="${k || ""}"><b>${n}</b>${t}</div>`).join("")}</div>
+  $("v-dash").innerHTML = `<div class="tabs">${[["Prospecten",rows.length],["Gecontacteerd",contacted,"gemaild"],["Geïnteresseerd",CLIENT.reduce((n,k) => n + count(k), 0),"geinteresseerd"],["Lopende projecten",count("lopend"),"lopend"],["Afgerond",count("afgerond"),"afgerond"],["Niet geïnteresseerd",count("niet_geinteresseerd"),"niet_geinteresseerd"],["Interesse na contact",(contacted ? Math.round(CLIENT.reduce((n,k) => n + count(k), 0) / contacted * 100) : 0) + "%"],["Nu op te volgen",due.length,"late"]].map(([t,n,k]) => `<div class="tab" data-t="${k || ""}"><b>${n}</b>${t}</div>`).join("")}</div>
     <div class="grid">${panel(me ? "Mijn taken" : "Alle taken", open_.filter(r => (r.next_action || r.due) && (!me || r.assignee === me)).sort((a,b) => (a.due || "9").localeCompare(b.due || "9")).map(card).join(""))}
     ${panel("Vandaag of te laat", due.map(card).join(""))}
     ${panel("Nog niet toegewezen", open_.filter(r => !r.assignee).slice(0,8).map(card).join(""))}</div>
@@ -194,7 +288,7 @@ function renderViews() {
     <div class="grid">${panel("Wie deed wat", TEAM.map(p => `<div class="item">${av(p)} <b>${p}</b><br><span class="sub">${rows.filter(r => r.created_by === p).length} websites toegevoegd, ${rows.filter(r => r.emailed_by === p).length} mails gestuurd</span></div>`).join(""))}
     ${panel("Verstuurde mails", rows.filter(r => r.emailed_at).sort((a,b) => b.emailed_at.localeCompare(a.emailed_at)).slice(0,10).map(r => `<button class="item" data-e="${esc(r.id)}"><b>${esc(r.name)}</b><br><span class="sub">${esc(r.emailed_by || "Onbekend")}, ${nice(r.emailed_at)}</span></button>`).join(""))}</div>
     ${panel("Alle activiteit", `<select id="fact" aria-label="Activiteit van">${opts(same(TEAM), who_, "Iedereen")}</select><div style="max-height:420px;overflow:auto">${acts.filter(a => !who_ || a.actor === who_).map(a => `<button class="item" data-e="${esc(a.prospect_id)}"><b>${esc(a.actor)}</b> ${a.action === "plaatste een notitie bij" ? "plaatste een notitie bij " + esc(a.prospect_name) : esc(a.prospect_name) + ": " + esc(a.action)}<br><span class="sub">${new Date(a.created_at).toLocaleString("nl-BE", {day:"numeric", month:"short", hour:"2-digit", minute:"2-digit"})}</span></button>`).join("")}</div>`)}`;
-  $("v-board").innerHTML = Object.entries(STATUS).map(([k,v]) => `<div class="col s-${k}" data-col="${k}"><h3>${v}<span>${count(k)}</span></h3><div class="drop">${rows.filter(r => r.status === k).map(r => `<button class="deal" draggable="true" data-e="${esc(r.id)}"><b>${esc(r.name)}</b><span class="sub">${esc([r.category, r.city].filter(Boolean).join(", "))}</span><span class="foot"><span class="sub ${r.due && r.due <= today() ? "late" : ""}">${esc([r.next_action, r.due && nice(r.due)].filter(Boolean).join(", "))}</span>${av(r.assignee)}</span></button>`).join("")}</div></div>`).join("");
+  for (const [el, keys] of [["v-board",SALES],["v-klanten",CLIENT]]) $(el).innerHTML = keys.map(k => [k, STATUS[k]]).map(([k,v]) => `<div class="col s-${k}" data-col="${k}"><h3>${v}<span>${count(k)}</span></h3><div class="drop">${rows.filter(r => r.status === k).map(r => `<button class="deal" draggable="true" data-e="${esc(r.id)}"><b>${esc(r.name)}</b><span class="sub">${esc([r.category, r.city].filter(Boolean).join(", "))}</span><span class="foot"><span class="sub ${r.due && r.due <= today() ? "late" : ""}">${esc([r.next_action, r.due && nice(r.due)].filter(Boolean).join(", "))}</span>${av(r.assignee)}</span></button>`).join("")}</div></div>`).join("");
 }
 function render() {
   renderViews();
@@ -233,20 +327,26 @@ $("v-dash").onchange = e => { if (e.target.id === "fact") { who_ = e.target.valu
 $("nav").onclick = e => { if (e.target.dataset.v) { view = e.target.dataset.v; render(); } };
 async function setStatus(id, status) {
   const r = find(id); if (!r || r.status === status) return;
-  const before = {status:r.status, emailed_at:r.emailed_at};
+  const before = {status:r.status, emailed_at:r.emailed_at, next_action:r.next_action, due:r.due};
   const patch = {status, emailed_at: status === "nieuw" ? null : r.emailed_at || new Date().toISOString()};
+  if (NEXT[status]) {
+    const [action, d] = NEXT[status];
+    patch.next_action = action;
+    patch.due = action ? new Date(Date.now() + d * 864e5).toLocaleDateString("sv-SE") : null;
+  }
   Object.assign(r, patch); render();
   if (await save({...patch}, r.id)) { toast("Verplaatst naar " + STATUS[status]); }
   else { Object.assign(r, before); render(); }
 }
 $("rows").onchange = e => { if (e.target.dataset.s) setStatus(e.target.dataset.s, e.target.value); };
-const board = $("v-board");
 let dragId = null;
-const unmark = () => board.querySelectorAll(".over").forEach(c => c.classList.remove("over"));
+const unmark = () => document.querySelectorAll(".over").forEach(c => c.classList.remove("over"));
+for (const board of [$("v-board"), $("v-klanten")]) {
 board.ondragstart = e => { const d = e.target.closest(".deal"); if (!d) return; dragId = d.dataset.e; e.dataTransfer.setData("text/plain", dragId); e.dataTransfer.effectAllowed = "move"; };
 board.ondragover = e => { const c = e.target.closest("[data-col]"); if (!c || !dragId) return; e.preventDefault(); unmark(); c.classList.add("over"); };
 board.ondrop = e => { const c = e.target.closest("[data-col]"); if (!c || !dragId) return; e.preventDefault(); setStatus(dragId, c.dataset.col); dragId = null; unmark(); };
 board.ondragend = () => { dragId = null; unmark(); };
+}
 ["q","fwho","fcat","fcity","ftype","sort"].forEach(i => $(i).oninput = render);
 $("reset").onclick = () => { tab = ""; ["q","fwho","fcat","fcity","ftype"].forEach(i => $(i).value = ""); render(); };
 const close = () => $("modal").classList.add("hide");
