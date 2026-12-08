@@ -498,6 +498,64 @@ document.addEventListener("click", e => {
   document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { close(); setStatus(String(r.id), b.dataset.go); });
 }, true);
 
+/* ---------- Offerte mailen ---------- */
+const COMPANY_MAIL = "rolustdesign@gmail.com";
+/* Pas hier het sjabloon aan */
+const offerText = (r, price, weeks) => `Beste ${r.name},
+
+Bedankt voor uw interesse. Hieronder vindt u ons voorstel voor ${r.website_type === "geen" ? "een nieuwe website" : "de vernieuwing van uw website"}.
+
+Wat u krijgt:
+- Een ontwerp op maat van ${r.name}
+- Goed leesbaar op gsm, tablet en computer
+- Een duidelijke contactpagina
+
+Prijs: € ${price || "[prijs]"} (btw: [vermelden])
+Oplevering: ${weeks || "[aantal]"} weken na akkoord en ontvangst van teksten en foto's
+Geldigheid: 30 dagen
+
+Gaat u akkoord, antwoord dan gewoon op deze mail.
+
+Met vriendelijke groeten,
+${me || "Het team"}
+Rolust Design
+${COMPANY_MAIL}`;
+function offerForm(r, to) {
+  open("Offerte voor " + esc(r.name), `
+    <label class="w">Aan<input id="o_to" type="email" value="${esc(to)}" placeholder="E-mailadres van de klant"></label>
+    <label>Prijs in euro<input id="o_price" inputmode="decimal"></label><label>Levertijd in weken<input id="o_weeks" inputmode="numeric"></label>
+    <label class="w">Onderwerp<input id="o_sub" value="${esc("Offerte website voor " + r.name)}"></label>
+    <label class="w">Bericht<textarea id="o_body" rows="12">${esc(offerText(r))}</textarea></label>
+    <div class="w sub">Verstuur vanuit ${COMPANY_MAIL}. Klik daarna op “Ik heb verzonden”.</div>`,
+    "Openen in Gmail", `<button class="btn d" id="o_sent">Ik heb verzonden</button>`);
+  $("o_price").oninput = $("o_weeks").oninput = () => { $("o_body").value = offerText(r, $("o_price").value.trim(), $("o_weeks").value.trim()); };
+  const address = () => { const v = $("o_to").value.trim(); if (/^\S+@\S+\.\S+$/.test(v)) return v; toast("Vul een geldig e-mailadres in"); return null; };
+  $("s").onclick = () => {
+    const a = address(); if (!a) return;
+    const body = $("o_body").value;
+    if (/\[(prijs|aantal|vermelden)\]/.test(body)) return toast("Vul eerst alle velden tussen [haakjes] in");
+    const e = encodeURIComponent, su = e($("o_sub").value);
+    if (phone.matches) location.href = `mailto:${e(a)}?subject=${su}&body=${e(body)}`;
+    else Object.assign(document.createElement("a"), {href:`https://mail.google.com/mail/?authuser=${e(COMPANY_MAIL)}&view=cm&fs=1&to=${e(a)}&su=${su}&body=${e(body)}`, target:"_blank", rel:"noopener"}).click();
+  };
+  $("o_sent").onclick = async () => {
+    const a = address(); if (!a || !confirm("Is de offerte echt verzonden?")) return;
+    if (a !== r.contact_email && !await save({contact_email:a}, r.id)) return;
+    close();
+    if (["nieuw","gemaild","geinteresseerd","gesprek","niet_geinteresseerd"].includes(find(String(r.id)).status)) await setStatus(String(r.id), "offerte");
+    await log(r.id, "Offerte verzonden naar " + a);
+  };
+}
+const baseForm = form;
+form = item => {
+  baseForm(item);
+  if (!item) return;
+  const b = document.createElement("button");
+  b.className = "btn p w"; b.textContent = "Offerte sturen";
+  b.onclick = () => offerForm(item, $("f_mail").value.trim() || item.contact_email);
+  document.querySelector("#box .f").prepend(b);
+};
+
 sb.auth.getSession().then(({data}) => setUser(data.session?.user));
 sb.auth.onAuthStateChange((_e, s) => setUser(s?.user));
 </script>
